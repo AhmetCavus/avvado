@@ -1,0 +1,86 @@
+{
+  "id": "avvado",
+  "name": "avvado",
+  "slug": "avvado",
+  "type": "app",
+  "category": "document-automation",
+  "composeFile": "docker/docker-compose.yml",
+  "composeEnvFile": "server/.env",
+  "description": "AI-assisted document ingestion and organization backed by a private MongoDB and NAS document tree",
+  "services": [
+    {
+      "name": "web",
+      "containerName": "avvado-web",
+      "port": 80,
+      "healthUrl": "http://avvado-web/health"
+    },
+    {
+      "name": "api",
+      "containerName": "avvado-api",
+      "port": 8080,
+      "healthUrl": "http://avvado-api:8080/yappio/health"
+    },
+    {
+      "name": "mongo",
+      "containerName": "avvado-mongo",
+      "port": 27017
+    },
+    {
+      "name": "ocr-bridge",
+      "containerName": "avvado-ocr-bridge",
+      "port": 8090
+    }
+  ],
+  "healthChecks": [
+    {
+      "label": "Private MongoDB",
+      "type": "container",
+      "containerName": "avvado-mongo"
+    },
+    {
+      "label": "Yappio API",
+      "type": "http",
+      "url": "http://avvado-api:8080/yappio/health",
+      "expectedStatus": 200,
+      "timeoutMs": 3000
+    },
+    {
+      "label": "Document workspace",
+      "type": "container",
+      "containerName": "avvado-web"
+    },
+    {
+      "label": "OCR bridge",
+      "type": "container",
+      "containerName": "avvado-ocr-bridge"
+    }
+  ],
+  "actions": {
+    "start": true,
+    "stop": true,
+    "restart": true,
+    "logs": true,
+    "delete": false
+  },
+  "yappio": {
+    "enabled": true,
+    "serverUrl": "http://avvado-api:8080",
+    "admin": {
+      "enabled": false,
+      "mode": "shared-admin"
+    },
+    "auth": {
+      "enabled": true,
+      "rootAccessSupported": true,
+      "rootResetSupported": false
+    }
+  },
+  "tags": [
+    "yappio",
+    "documents",
+    "ocr",
+    "ai",
+    "nas"
+  ],
+  "publicUrl": "https://avvado.yappai.de"
+}

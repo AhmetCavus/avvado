@@ -1,0 +1,27 @@
+# Dependencies and build results
+node_modules/
+dist/
+*.tsbuildinfo
+__pycache__/
+*.pyc
+.venv/
+
+# Settings with secrets; only the examples belong in git
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+
+# Data and documents
+*.archive
+*.dump
+/documents/
+/uploads/
+
+# Logs, editors, system
+*.log
+.DS_Store
+.idea/
+.claude/settings.local.json

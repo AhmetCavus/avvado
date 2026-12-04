@@ -1,0 +1,23 @@
+{
+  "name": "avvado",
+  "private": true,
+  "workspaces": [
+    "app",
+    "shared",
+    "server"
+  ],
+  "scripts": {
+    "dev": "npm run build -w shared && concurrently \"npm run dev:app\" \"npm run dev:server\"",
+    "dev:shared": "npm run dev -w shared",
+    "dev:app": "npm run dev -w app",
+    "dev:server": "npm run dev -w server",
+    "dev:server:wsl": "wsl.exe bash -lc \"npm run dev -w server\"",
+    "build": "npm run build -w shared && npm run build -w server && npm run build -w app",
+    "test": "npm run build -w shared && npm run test -w server",
+    "typecheck": "npm run typecheck -w shared && npm run typecheck -w server && npm run typecheck -w app"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1",
+    "wait-on": "^8.0.3"
+  }
+}

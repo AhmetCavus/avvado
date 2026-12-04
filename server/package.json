@@ -1,0 +1,28 @@
+{
+  "name": "@avvado/server",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "ts-node-dev --respawn --transpile-only app/index.ts",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --import tsx --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "@avvado/shared": "file:../shared",
+    "chokidar": "^3.6.0",
+    "express": "^5.3.0",
+    "node-fetch": "^3.3.2",
+    "yappio": "2.1.0",
+    "yappio-ai": "1.1.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/chokidar": "^2.1.6",
+    "@types/express": "^5.0.6",
+    "@types/node": "^20.12.12",
+    "ts-node-dev": "^2.0.0",
+    "tsx": "^4.20.6",
+    "typescript": "^5.5.4"
+  }
+}

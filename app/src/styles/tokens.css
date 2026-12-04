@@ -1,0 +1,57 @@
+/* The family's warm neutrals with avvado's colours: avocado green, and the stone's orange. */
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/Inter.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  --bg: #faf8f1;
+  --panel: #fffefa;
+  --raised: #f1efe3;
+  --line: #dcd9c8;
+  --ink: #22241a;
+  --sub: #5c6050;
+  --muted: #686b5b;
+  --accent: #3f6b2a;
+  --accent-ink: #ffffff;
+  --tint: #e6efd6;
+  --tint-edge: #a9c488;
+  --secondary: #b34c0b;
+  --danger: #993e42;
+  --input: #fffefa;
+  --avocado-skin: #3f6b2a;
+  --shade: 0 8px 25px #3f4a2610;
+  --glow-accent: 14%;
+  --glow-secondary: 12%;
+  --glow: #9cc46a3d;
+  --glow-warm: #f2a06a36;
+  --glow-cool: #d8dc7a2e;
+  --sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #14150f;
+  --panel: #1f2018;
+  --raised: #27281f;
+  --line: #393b2e;
+  --ink: #f3f1e4;
+  --sub: #b2b3a1;
+  --muted: #a3a492;
+  --accent: #a5d077;
+  --accent-ink: #16210c;
+  --tint: #2b3820;
+  --tint-edge: #63814a;
+  --secondary: #ffa566;
+  --danger: #ff9c9c;
+  --input: #191a13;
+  --avocado-skin: #57883c;
+  --shade: 0 8px 18px #06070440;
+  --glow: #6f9a4033;
+  --glow-warm: #d0742e2b;
+  --glow-cool: #8f92301f;
+}

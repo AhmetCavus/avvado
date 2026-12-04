@@ -1,0 +1,19 @@
+http:
+  routers:
+    avvado-web:
+      rule: "Host(`avvado.yappai.de`)"
+      entryPoints: [web]
+      service: avvado-web
+    avvado-api:
+      rule: "Host(`avvado-api.yappai.de`)"
+      entryPoints: [web]
+      service: avvado-api
+  services:
+    avvado-web:
+      loadBalancer:
+        servers:
+          - url: http://avvado-web:80
+    avvado-api:
+      loadBalancer:
+        servers:
+          - url: http://avvado-api:8080
