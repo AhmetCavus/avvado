@@ -42,8 +42,31 @@ export interface OcrAiSettings {
   documentRoot?: string;
   smbHost?: string;
   smbUsername?: string;
-  smbPassword?: string;
+  /** Whether a shared SMB password is stored. The password itself never leaves the server. */
+  hasSmbPassword: boolean;
+  /** SMB hosts accounts that are not operators may connect to: host names or IP addresses, lowercase. */
+  smbAllowedHosts: string[];
+  /** AI analyses per day for an account, and for one holding `ai.raised`. Operators are not limited. */
+  aiDailyLimit: number;
+  aiRaisedDailyLimit: number;
 }
+
+/**
+ * What the settings form sends. `smbPassword`: missing keeps the stored one, "" removes it.
+ * Lists and limits that are missing keep their stored values.
+ */
+export type OcrAiSettingsInput = Omit<
+  OcrAiSettings,
+  "hasSmbPassword" | "smbAllowedHosts" | "aiDailyLimit" | "aiRaisedDailyLimit"
+> & {
+  smbPassword?: string;
+  smbAllowedHosts?: string[];
+  aiDailyLimit?: number;
+  aiRaisedDailyLimit?: number;
+};
+
+export const DEFAULT_AI_DAILY_LIMIT = 20;
+export const DEFAULT_AI_RAISED_DAILY_LIMIT = 200;
 
 export type DocumentPathMode = "local" | "smb";
 
@@ -65,7 +88,8 @@ export interface DocumentSource {
   pipelineProfileId?: string;
   pathMode?: DocumentPathMode;
   smbUsername?: string;
-  smbPassword?: string;
+  /** Whether an SMB password is stored. The password itself never leaves the server. */
+  hasSmbPassword: boolean;
   createdAt: string;
   updatedAt: string;
 }

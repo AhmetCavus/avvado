@@ -1,7 +1,15 @@
 import { createCollection, Provider } from "yappio";
 import { OcrAiSettings } from "@avvado/shared";
 
-const AppSettingModel = createCollection<OcrAiSettings & { key: string; createdAt: string; updatedAt: string }>("AppSetting").withSchema({
+/** As stored: `smbPassword` is sealed (see platform/secrets) and never leaves the server. */
+export type StoredOcrAiSettings = Omit<OcrAiSettings, "hasSmbPassword"> & {
+  smbPassword?: string;
+  key: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+const AppSettingModel = createCollection<StoredOcrAiSettings>("AppSetting").withSchema({
   key: { ...Provider.String, required: true, unique: true },
   ocrBridgeUrl: { ...Provider.String, required: true },
   ocrLanguages: {
@@ -14,9 +22,16 @@ const AppSettingModel = createCollection<OcrAiSettings & { key: string; createdA
   smbUsername: { ...Provider.String, required: false },
   smbPassword: { ...Provider.String, required: false },
   documentRoot: { ...Provider.String, required: false },
+  aiDailyLimit: { ...Provider.Number, required: false },
+  aiRaisedDailyLimit: { ...Provider.Number, required: false },
+  smbAllowedHosts: {
+    ...Provider.Array.of({ ...Provider.String, required: false, default: "" }),
+    required: false,
+    default: []
+  },
   createdAt: { ...Provider.String, required: true, default: () => new Date().toISOString() },
   updatedAt: { ...Provider.String, required: true, default: () => new Date().toISOString() }
 });
 
-export type AppSettingRecord = OcrAiSettings & { _id?: unknown; key?: string; createdAt?: string; updatedAt?: string };
+export type AppSettingRecord = Partial<StoredOcrAiSettings> & { _id?: unknown };
 export default AppSettingModel;

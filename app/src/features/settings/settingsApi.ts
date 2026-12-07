@@ -1,15 +1,14 @@
-import type { OcrAiSettings } from "@avvado/shared";
+import type { OcrAiSettings, OcrAiSettingsInput } from "@avvado/shared";
 import { requestJson, clientRoutes } from "@/integration/yappioClient";
 import type { OnboardingStateResponse } from "@avvado/shared";
 
-export type EditableSettingsPayload = OcrAiSettings;
-
 export async function fetchSettings() {
-  return requestJson<EditableSettingsPayload>(clientRoutes.settings);
+  return requestJson<OcrAiSettings>(clientRoutes.settings);
 }
 
-export async function saveSettings(payload: EditableSettingsPayload) {
-  return requestJson<EditableSettingsPayload>(clientRoutes.settings, {
+/** `smbPassword`: leave it out to keep the stored one, "" removes it. */
+export async function saveSettings(payload: OcrAiSettingsInput) {
+  return requestJson<OcrAiSettings>(clientRoutes.settings, {
     method: "PUT",
     body: JSON.stringify(payload)
   });

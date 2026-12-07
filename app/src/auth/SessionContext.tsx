@@ -61,6 +61,8 @@ interface Session {
   failed: boolean;
   signIn: (returnTo?: string) => void;
   signOut: () => void;
+  /** Loads the account again, e.g. after a request or to show today's AI usage. */
+  refreshAccount: () => Promise<void>;
 }
 
 const SessionContext = createContext<Session | null>(null);
@@ -102,9 +104,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     void auth.signOut();
   }, []);
 
+  const refreshAccount = useCallback(async () => {
+    setAccount(await requestJson<AccountInfo>(clientRoutes.account));
+  }, []);
+
   const value = useMemo(
-    () => ({ account, starting, failed, signIn, signOut }),
-    [account, starting, failed, signIn, signOut]
+    () => ({ account, starting, failed, signIn, signOut, refreshAccount }),
+    [account, starting, failed, signIn, signOut, refreshAccount]
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

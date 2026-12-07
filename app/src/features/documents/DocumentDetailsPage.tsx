@@ -4,6 +4,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { AvvadoPage } from "@/design-system/components/AvvadoPage";
 import { TodoList } from "@/features/todos/TodoList";
 import { useLoaded } from "@/lib/useLoaded";
+import { usePreferences } from "@/lib/preferences";
 import { DocumentStatusBadge } from "./DocumentList";
 import { deleteDocument, downloadDocument, fetchDocument } from "./documentsApi";
 
@@ -11,6 +12,7 @@ export function DocumentDetailsPage() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
   const [actionError, setActionError] = useState("");
+  const { copy } = usePreferences();
   const { data, error, reload } = useLoaded(
     () => fetchDocument(id),
     ({ document }) => document.status === "processing"
@@ -35,6 +37,7 @@ export function DocumentDetailsPage() {
       <Stack spacing={2}>
         {error || actionError ? <Alert severity="error">{error || actionError}</Alert> : null}
         {document.status === "processing" ? <Alert severity="info">avvado is reading this document.</Alert> : null}
+        {document.status === "waiting_ai" ? <Alert severity="info">{copy.workspace.waitingAi}</Alert> : null}
         {document.status === "failed" ? (
           <Alert severity="error">This document could not be read. Delete it and add it again.</Alert>
         ) : null}

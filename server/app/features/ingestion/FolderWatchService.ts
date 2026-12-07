@@ -5,11 +5,11 @@ import { logger } from "../../utils/logger";
 import { isSmbPath, listSmbPdfFiles } from "../../services/smbPath.service";
 import { DocumentSource } from "@avvado/shared";
 import { waitForStableFile } from "./FileStabilityService";
-import appSettingModel from "../../models/appSetting.model";
+import { resolveSmbCredentials } from "../../services/smbCredentials.service";
+import { backgroundActor } from "../../platform/access";
 import { documentService } from "../documents/document.service";
 import { DocumentIngestionProcessor } from "./DocumentIngestionProcessor";
 
-const APP_SETTING_KEY = "ocr-ai";
 const SMB_POLL_INTERVAL_MS = 5000;
 
 type WatchRegistration = {
@@ -112,13 +112,13 @@ export class FolderWatchService {
     logger.info("Monitoring started for source", `source=${source.key}`, `path=${source.inputPath}`);
   }
 
-  private async loadSmbCredentials(source: DocumentSource) {
-    const record = await appSettingModel.model.findOne({ key: APP_SETTING_KEY }).lean();
-    return {
-      smbHost: record?.smbHost as string | undefined,
-      smbUsername: source.smbUsername ?? (record?.smbUsername as string | undefined),
-      smbPassword: source.smbPassword ?? (record?.smbPassword as string | undefined)
-    };
+  /**
+   * On whose behalf, and with which credentials, the next poll connects. Loaded right before each use, so a
+   * changed role, allowlist or password applies without a restart.
+   */
+  private async loadSmbAccess(source: DocumentSource) {
+    const actor = await backgroundActor(source.ownerId);
+    return { actor, credentials: await resolveSmbCredentials(actor, source) };
   }
 
   private async registerSmbWatcher(source: DocumentSource) {
@@ -134,7 +134,7 @@ export class FolderWatchService {
 
     this.stopSource(source.id);
 
-    const credentials = await this.loadSmbCredentials(source);
+    const { credentials } = await this.loadSmbAccess(source);
     if (!credentials.smbUsername || !credentials.smbPassword) {
       logger.warn("SMB monitoring skipped because credentials are missing.", `source=${source.key}`);
       return;
@@ -146,7 +146,8 @@ export class FolderWatchService {
 
     const poll = async () => {
       try {
-        const files = await listSmbPdfFiles(source.inputPath, credentials);
+        const { actor, credentials: current } = await this.loadSmbAccess(source);
+        const files = await listSmbPdfFiles(actor, source.inputPath, current);
         const currentPaths = new Set(files.map((file) => file.path));
 
         if (!initialized) {

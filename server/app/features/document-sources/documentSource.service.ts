@@ -6,18 +6,20 @@ import {
   DocumentSourcePathTestResponse,
   DocumentSourceUpsertInput
 } from "@avvado/shared";
-import appSettingModel from "../../models/appSetting.model";
 import documentSourceModel, { DocumentSourceRecord } from "../../models/documentSource.model";
+import { nextStoredSecret } from "../../platform/secrets";
 import { normalizeSourceForStorage } from "../../services/sourcePath.service";
 import { checkSmbPath, normalizeSmbPath } from "../../services/smbPath.service";
-import { toApiEntity } from "../../utils/toApiEntity";
+import { resolveSmbCredentials, toApiSource } from "../../services/smbCredentials.service";
+import type { Actor } from "../../platform/access";
 import { folderWatchService } from "../ingestion/folderWatchRegistry";
 import { setupService } from "../setup/setup.service";
 
-const APP_SETTING_KEY = "ocr-ai";
+const mapSource = (record: DocumentSourceRecord | null) => toApiSource(record);
 
-const mapSource = (record: DocumentSourceRecord | null) =>
-  (record ? (toApiEntity(record) as unknown as DocumentSource) : null);
+/** Splits a stored password into `$set` or `$unset`, so a removed password is really gone. */
+const passwordUpdate = (stored: string | undefined) =>
+  stored === undefined ? { $unset: { smbPassword: 1 } } : { $set: { smbPassword: stored } };
 
 const toBaseTags = (input?: string[]) => (Array.isArray(input) ? input.filter(Boolean) : []);
 
@@ -117,20 +119,11 @@ const maybeStartMonitoring = async (source: DocumentSource) => {
   folderWatchService.syncSource(source);
 };
 
-const loadDefaultSmbSettings = async () => {
-  const record = await appSettingModel.model.findOne({ key: APP_SETTING_KEY }).lean();
-  return {
-    smbHost: record?.smbHost as string | undefined,
-    smbUsername: record?.smbUsername as string | undefined,
-    smbPassword: record?.smbPassword as string | undefined
-  };
-};
-
 export const documentSourceService = {
   async list(ownerId: string): Promise<DocumentSourceListResponse> {
     const items = await documentSourceModel.model.find({ ownerId }).sort({ createdAt: -1 }).lean();
     return {
-      items: items.map((item: DocumentSourceRecord) => toApiEntity(item) as unknown as DocumentSource),
+      items: items.map((item) => mapSource(item as DocumentSourceRecord) as DocumentSource),
       total: items.length
     };
   },
@@ -152,8 +145,11 @@ export const documentSourceService = {
       0
     );
     const now = new Date().toISOString();
+    const { smbPassword: _sent, ...withoutPassword } = normalized;
+    const smbPassword = nextStoredSecret(payload.smbPassword, undefined);
     const created = await documentSourceModel.model.create({
-      ...normalized,
+      ...withoutPassword,
+      ...(smbPassword && { smbPassword }),
       ownerId,
       monitoringEnabled: payload.monitoringEnabled ?? false,
       createdAt: now,
@@ -171,9 +167,10 @@ export const documentSourceService = {
       return null;
     }
 
+    const { smbPassword: storedPassword, ...currentWithoutPassword } = current as DocumentSourceRecord;
     const normalized = normalizeSourceForStorage(
       {
-        ...current,
+        ...currentWithoutPassword,
         ...payload,
         baseTags: toBaseTags(payload.baseTags),
         enabled: payload.enabled ?? true,
@@ -182,14 +179,20 @@ export const documentSourceService = {
       0
     );
 
+    const { smbPassword: _sent, ...withoutPassword } = normalized;
+    const password = passwordUpdate(nextStoredSecret(payload.smbPassword, storedPassword));
     const updated = await documentSourceModel.model
       .findOneAndUpdate(
         { _id: id, ownerId },
         {
-          ...normalized,
-          ownerId,
-          monitoringEnabled: payload.monitoringEnabled ?? false,
-          updatedAt: new Date().toISOString()
+          ...password,
+          $set: {
+            ...withoutPassword,
+            ...("$set" in password ? password.$set : {}),
+            ownerId,
+            monitoringEnabled: payload.monitoringEnabled ?? false,
+            updatedAt: new Date().toISOString()
+          }
         },
         { new: true }
       )
@@ -225,14 +228,15 @@ export const documentSourceService = {
     return mapped;
   },
 
-  async testPaths(ownerId: string, id: string): Promise<DocumentSourcePathTestResponse | null> {
-    const source = await this.getById(ownerId, id);
+  async testPaths(actor: Actor, id: string): Promise<DocumentSourcePathTestResponse | null> {
+    const source = await this.getById(actor.ownerId, id);
     if (!source) {
       return null;
     }
 
-    const smbDefaults = await loadDefaultSmbSettings();
     const isSmb = source.pathMode === "smb";
+    // Opened only for this test, never returned.
+    const credentials = isSmb ? await resolveSmbCredentials(actor, source) : {};
 
     const runTest = async (path: string | undefined, checkWrite: boolean, type: "inputPath" | "exportPath" | "errorPath" | "processedPath") => {
       const safePath = path?.trim() ?? "";
@@ -244,20 +248,11 @@ export const documentSourceService = {
         return testLocalPath(safePath, checkWrite);
       }
 
-      const normalizedPath = normalizeSmbPath(safePath, smbDefaults.smbHost);
+      const normalizedPath = normalizeSmbPath(safePath, credentials.smbHost);
       if (!normalizedPath) {
         return buildPathStatus(safePath, false, false, false, "Invalid SMB path format");
       }
-      const entry = await checkSmbPath(
-        source.key,
-        type,
-        safePath,
-        {
-          smbHost: smbDefaults.smbHost,
-          smbUsername: source.smbUsername ?? smbDefaults.smbUsername,
-          smbPassword: source.smbPassword ?? smbDefaults.smbPassword
-        }
-      );
+      const entry = await checkSmbPath(actor, source.key, type, safePath, credentials);
       return mapSmbEntry(normalizedPath, entry, checkWrite);
     };
 

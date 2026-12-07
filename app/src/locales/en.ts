@@ -89,6 +89,54 @@ export const en = {
     call: { title: "What is waiting in your letters?", lead: "Let avvado read it first." },
     tagline: "avvado · your companion for documents."
   },
+  workspace: {
+    nav: { access: "Access", accounts: "Accounts" },
+    status: { waitingAi: "Waiting for AI" },
+    waitingAi:
+      "The text was read. The AI analysis waits because today's limit is reached, and continues by itself after midnight.",
+    capabilities: {
+      "smb.sources": {
+        title: "SMB folders",
+        body: "Connect folders on your own network storage (NAS), so avvado can find documents there."
+      },
+      "ai.raised": {
+        title: "More AI analyses",
+        body: "A higher daily limit for AI analyses, for example to work through a larger archive."
+      }
+    },
+    access: {
+      title: "Access",
+      subtitle: "What you can use in avvado",
+      usageTitle: "AI analyses today",
+      usageUnlimited: "No limit: you run this installation.",
+      usage: "{used} of {limit} used",
+      waiting: "{count} document(s) waiting for an analysis",
+      resets: "Starts again at {time}",
+      held: "You have this",
+      requested: "Requested, waiting for an operator",
+      declined: "Declined on {date}. You can ask again.",
+      request: "Request",
+      notePlaceholder: "Why do you need it? (optional)",
+      send: "Send request",
+      cancel: "Cancel",
+      sent: "Your request was sent."
+    },
+    accounts: {
+      title: "Accounts",
+      subtitle: "Everyone who has signed in, and what they may use",
+      empty: "Nobody has signed in yet.",
+      operator: "Operator",
+      operatorHint: "Operators hold every capability.",
+      lastSeen: "Last seen {date}",
+      grantedBy: "Given by {name} on {date}",
+      openRequest: "Asks for {capability}",
+      approve: "Approve",
+      decline: "Decline",
+      grant: "Give",
+      revoke: "Take away",
+      noNote: "No note."
+    }
+  },
   legal: {
     label: "Legal",
     names: { privacy: "Data privacy", terms: "Terms and conditions", imprint: "Imprint" },

@@ -1,6 +1,9 @@
 export const ApiRoutes = {
   health: "/api/health",
   account: "/api/account",
+  accountRequests: "/api/account/requests",
+  adminAccounts: "/api/admin/accounts",
+  adminRequests: "/api/admin/requests",
   documents: "/api/documents",
   documentAnalyses: "/api/document-analyses",
   documentSources: "/api/document-sources",

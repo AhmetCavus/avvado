@@ -1,11 +1,14 @@
 import { access, constants } from "node:fs/promises";
 import {
+  DEFAULT_AI_DAILY_LIMIT,
+  DEFAULT_AI_RAISED_DAILY_LIMIT,
   AppSetup,
   DocumentSource,
   OnboardingDefaults,
   OnboardingSubmitRequest,
   OnboardingStateResponse,
   OcrAiSettings,
+  OcrAiSettingsInput,
   PipelineProfile,
   TestPathEntry,
   TestPathsPayload
@@ -17,9 +20,14 @@ import appSettingModel from "../../models/appSetting.model";
 import { onboardingDefaults } from "../../config/setup.config";
 import { isSmbSource, normalizeSourceForStorage } from "../../services/sourcePath.service";
 import { checkSmbPath } from "../../services/smbPath.service";
+import { APP_SETTING_KEY, toApiSource } from "../../services/smbCredentials.service";
+import { nextStoredSecret } from "../../platform/secrets";
+import type { Actor } from "../../platform/access";
+import { normalizeAllowedHosts } from "../../services/smbHostAllowlist";
+import { normalizeDailyLimit } from "../settings/settings.service";
+import type { DocumentSourceRecord } from "../../models/documentSource.model";
 
 const APP_SETUP_DOC_KEY = "singleton";
-const APP_SETTING_KEY = "ocr-ai";
 
 async function checkPath(
   sourceKey: string,
@@ -104,9 +112,10 @@ export const setupService = {
     };
   },
 
-  async testPaths(payload: TestPathsPayload): Promise<TestPathEntry[]> {
+  async testPaths(actor: Actor, payload: TestPathsPayload): Promise<TestPathEntry[]> {
     const normalizedSources = payload.sources.map((source, index) => normalizeSourceForStorage(source, index));
-    const smbDefaults: Pick<OcrAiSettings, "smbHost" | "smbUsername" | "smbPassword"> = {
+    // Typed in by the operator for this test only; nothing here is stored.
+    const smbDefaults: Pick<OcrAiSettingsInput, "smbHost" | "smbUsername" | "smbPassword"> = {
       smbHost: payload.smbHost,
       smbUsername: payload.smbUsername,
       smbPassword: payload.smbPassword
@@ -122,10 +131,10 @@ export const setupService = {
         };
 
         results.push(
-          await checkSmbPath(source.key, "inputPath", source.inputPath, credentials, sourceIndex),
-          await checkSmbPath(source.key, "exportPath", source.exportPath, credentials, sourceIndex),
-          await checkSmbPath(source.key, "errorPath", source.errorPath, credentials, sourceIndex),
-          await checkSmbPath(source.key, "processedPath", source.processedPath, credentials, sourceIndex)
+          await checkSmbPath(actor, source.key, "inputPath", source.inputPath, credentials, sourceIndex),
+          await checkSmbPath(actor, source.key, "exportPath", source.exportPath, credentials, sourceIndex),
+          await checkSmbPath(actor, source.key, "errorPath", source.errorPath, credentials, sourceIndex),
+          await checkSmbPath(actor, source.key, "processedPath", source.processedPath, credentials, sourceIndex)
         );
         continue;
       }
@@ -161,9 +170,11 @@ export const setupService = {
     const sourcesToCreate = normalizeSources(payload.sources);
 
     const createdSources: DocumentSource[] = [];
-    for (const source of sourcesToCreate) {
+    for (const { smbPassword: sentPassword, ...source } of sourcesToCreate) {
+      const smbPassword = nextStoredSecret(sentPassword || undefined, undefined);
       const item = await documentSourceModel.model.create({
         ...source,
+        ...(smbPassword && { smbPassword }),
         ownerId,
         monitoringEnabled: true,
         pipelineProfileId: source.pipelineProfileId ?? pipelineId,
@@ -171,10 +182,19 @@ export const setupService = {
         updatedAt: now
       });
       const created = item && "toObject" in item ? item.toObject() : item;
-      createdSources.push(created as DocumentSource);
+      createdSources.push(toApiSource(created as DocumentSourceRecord) as DocumentSource);
     }
 
     const settings = payload.settings;
+    const sharedPassword = nextStoredSecret(settings.smbPassword || undefined, undefined);
+    const smbAllowedHosts = normalizeAllowedHosts(settings.smbAllowedHosts ?? []);
+    const limits = {
+      aiDailyLimit: normalizeDailyLimit(settings.aiDailyLimit ?? DEFAULT_AI_DAILY_LIMIT, "The daily AI limit"),
+      aiRaisedDailyLimit: normalizeDailyLimit(
+        settings.aiRaisedDailyLimit ?? DEFAULT_AI_RAISED_DAILY_LIMIT,
+        "The raised daily AI limit"
+      )
+    };
     await appSettingModel.model.deleteMany({ key: APP_SETTING_KEY });
     await appSettingModel.model.create({
       key: APP_SETTING_KEY,
@@ -183,7 +203,9 @@ export const setupService = {
       aiProvider: settings.aiProvider,
       smbHost: settings.smbHost,
       smbUsername: settings.smbUsername,
-      smbPassword: settings.smbPassword,
+      ...(sharedPassword && { smbPassword: sharedPassword }),
+      smbAllowedHosts,
+      ...limits,
       documentRoot: settings.documentRoot ?? process.env.AVVADO_DOCUMENT_ROOT,
       createdAt: now,
       updatedAt: now
@@ -228,7 +250,16 @@ export const setupService = {
       } as OnboardingStateResponse,
       sources: createdSources,
       pipelineProfile: (pipeline as any).toObject ? (pipeline.toObject() as PipelineProfile) : (pipeline as PipelineProfile),
-      settings
+      settings: settingsWithoutPassword({ ...settings, smbAllowedHosts, ...limits }, sharedPassword)
     };
   }
 };
+
+/** What setup answers about the settings it stored: whether a password is set, never the password. */
+function settingsWithoutPassword(
+  settings: OcrAiSettingsInput & { smbAllowedHosts: string[]; aiDailyLimit: number; aiRaisedDailyLimit: number },
+  storedPassword: string | undefined
+): OcrAiSettings {
+  const { smbPassword: _sent, ...rest } = settings;
+  return { ...rest, hasSmbPassword: Boolean(storedPassword) };
+}

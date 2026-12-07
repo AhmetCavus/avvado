@@ -23,6 +23,10 @@ AVVADO_WEB_URL=https://avvado.yappai.de
 # The agent connection in Yappai Host that reads documents.
 AVVADO_AGENT=reader
 
+# Seals stored SMB passwords. 32 bytes as base64: openssl rand -base64 32
+# Back it up: without it, stored SMB passwords have to be entered again.
+AVVADO_SECRET_KEY=
+
 # Operator shown in the imprint. Address lines are separated by ";".
 VITE_LEGAL_NAME=
 VITE_LEGAL_ADDRESS=

@@ -3,6 +3,7 @@ import type {
   DocumentPathMode,
   DocumentSource,
   OcrAiSettings,
+  OcrAiSettingsInput,
   PipelineProfile,
   PipelineProfileSettings,
   PipelineStepSettings
@@ -47,14 +48,14 @@ export interface OnboardingDefaults {
 export interface OnboardingDraft {
   sources: OnboardingSourceInput[];
   pipeline: OnboardingPipelineInput;
-  settings: OcrAiSettings;
+  settings: OcrAiSettingsInput;
   enableIngestionAfterSetup: boolean;
 }
 
 export interface OnboardingSubmitRequest {
   sources: OnboardingSourceInput[];
   pipeline: OnboardingPipelineInput;
-  settings: OcrAiSettings;
+  settings: OcrAiSettingsInput;
   enableIngestionAfterSetup: boolean;
 }
 

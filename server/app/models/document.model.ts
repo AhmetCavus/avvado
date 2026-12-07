@@ -25,7 +25,7 @@ const DocumentModel = createCollection<Document>("Document").withSchema({
   status: {
     ...Provider.Select,
     required: true,
-    enum: ["pending", "processing", "imported", "needs_review", "failed", "archived"],
+    enum: ["pending", "processing", "waiting_ai", "imported", "needs_review", "failed", "archived"],
     default: "pending"
   },
   hasFile: { ...Provider.Boolean, required: true, default: false },

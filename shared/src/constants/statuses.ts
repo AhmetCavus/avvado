@@ -1,6 +1,14 @@
 export type MetadataValue = string | number | boolean | null;
 
-export type DocumentStatus = "pending" | "processing" | "imported" | "needs_review" | "failed" | "archived";
+/** `waiting_ai`: text is extracted, the AI analysis waits for a free slot in the account's daily limit. */
+export type DocumentStatus =
+  | "pending"
+  | "processing"
+  | "waiting_ai"
+  | "imported"
+  | "needs_review"
+  | "failed"
+  | "archived";
 export type TodoStatus = "open" | "in_progress" | "done" | "ignored";
 export type TodoPriority = "low" | "medium" | "high";
 export type ProcessingJobStatus = "pending" | "running" | "completed" | "failed" | "skipped";
@@ -11,6 +19,7 @@ export type AiProvider = "agent" | "mock";
 export const DocumentStatusLabels: Record<DocumentStatus, string> = {
   pending: "Pending",
   processing: "Processing",
+  waiting_ai: "Waiting for AI",
   imported: "Imported",
   needs_review: "Needs Review",
   failed: "Failed",

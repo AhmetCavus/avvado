@@ -1,8 +1,8 @@
 import { raw, Router, type RequestHandler } from "express";
 import { knownId, ownerOf } from "../../platform/access";
 import { RateLimiter } from "../../platform/rateLimit";
-import { logger } from "../../utils/logger";
 import { DocumentIngestionProcessor } from "../ingestion/DocumentIngestionProcessor";
+import { enqueueProcessing } from "../ingestion/processingQueue";
 import { documentService } from "./document.service";
 
 // Anyone can register, and every upload costs storage and the agent's time.
@@ -11,8 +11,6 @@ const MAX_DOCUMENTS = 100;
 const uploadsPerDay = new RateLimiter(20, 24 * 60 * 60 * 1000);
 
 const processor = new DocumentIngestionProcessor();
-/** Uploads are read one after the other, so a burst does not overload the agent. */
-let queue: Promise<void> = Promise.resolve();
 
 /** Runs before the body is read. */
 const withinLimits: RequestHandler = async (_, response, next) => {
@@ -45,9 +43,7 @@ export function createDocumentRoutes() {
     const name = typeof request.query.name === "string" ? request.query.name : "";
     const fileName = name.replace(/[\x00-\x1f\x7f/\\]/g, "").trim().slice(0, 200) || "document.pdf";
     const document = await documentService.upload(ownerOf(response), fileName, content);
-    queue = queue
-      .then(() => processor.process(document))
-      .catch((error) => logger.error("Reading an upload failed", error instanceof Error ? error.message : "unknown"));
+    void enqueueProcessing("Reading an upload", () => processor.process(document));
     response.status(202).json(document);
   });
 

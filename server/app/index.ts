@@ -16,12 +16,17 @@ import { createSetupRoutes } from "./features/setup/setup.routes";
 import { createSettingsRoutes } from "./features/settings/settings.routes";
 import { createDashboardRoutes } from "./features/dashboard/dashboard.routes";
 import { folderWatchService } from "./features/ingestion/folderWatchRegistry";
-import documentSourceModel from "./models/documentSource.model";
-import { createAccountRoutes, requireOperator, requirePerson } from "./platform/access";
+import documentSourceModel, { type DocumentSourceRecord } from "./models/documentSource.model";
+import { requireOperator, requirePerson } from "./platform/access";
+import { createAccountRoutes } from "./features/access/account.routes";
+import { createAdminRoutes } from "./features/access/admin.routes";
 import { deleteOwnedRecords } from "./platform/owned";
+import { sealStoredSmbPasswords } from "./platform/sealStoredPasswords";
+import { ensureIndexes } from "./platform/indexes";
 import { documentService } from "./features/documents/document.service";
+import { waitingAnalysisWorker } from "./features/ai-usage/waitingAnalysisWorker";
 import { installBoundaryFirst } from "./platform/boundary";
-import { toApiEntity } from "./utils/toApiEntity";
+import { toApiSource } from "./services/smbCredentials.service";
 import { logger } from "./utils/logger";
 
 const loadServerEnvFile = () => {
@@ -102,10 +107,9 @@ app.use((server) => {
   server.get(ApiRoutes.health, (_: Request, response: Response) => {
     response.json({ status: "ok" });
   });
-  server.use(ApiRoutes.account, createAccountRoutes());
-
   // Everyone's own archive: each route below reads and writes only the caller's records.
   server.use("/api", requirePerson(), json());
+  server.use(ApiRoutes.account, createAccountRoutes());
   server.use(ApiRoutes.dashboard, createDashboardRoutes());
   server.use(ApiRoutes.documents, createDocumentRoutes());
   server.use(ApiRoutes.todos, createTodoRoutes());
@@ -118,6 +122,7 @@ app.use((server) => {
   server.use(ApiRoutes.processingJobs, createProcessingRoutes());
   server.use(ApiRoutes.setup, createSetupRoutes());
   server.use(ApiRoutes.settings, createSettingsRoutes());
+  server.use("/api/admin", createAdminRoutes());
 
   server.use("/api", (error: { status?: number; message?: string }, _: Request, response: Response, next: NextFunction) => {
     if (response.headersSent) {
@@ -136,7 +141,10 @@ app.use((server) => {
 
 app.start().then(async () => {
   logger.info("Yappio is up and running");
+  await ensureIndexes();
+  await sealStoredSmbPasswords();
   await documentService.failInterrupted();
+  waitingAnalysisWorker.start();
   await bootstrapIngestion();
 });
 
@@ -158,6 +166,6 @@ async function bootstrapIngestion() {
     return;
   }
 
-  // The watcher tells sources apart by `id`, which lean records carry only as `_id`.
-  folderWatchService.start(sources.map((source) => toApiEntity(source) as DocumentSource));
+  // The watcher tells sources apart by `id`, which lean records carry only as `_id`. It loads passwords itself.
+  folderWatchService.start(sources.map((source) => toApiSource(source as DocumentSourceRecord) as DocumentSource));
 }

@@ -4,6 +4,8 @@ import ChecklistOutlined from "@mui/icons-material/ChecklistOutlined";
 import DescriptionOutlined from "@mui/icons-material/DescriptionOutlined";
 import FolderOutlined from "@mui/icons-material/FolderOutlined";
 import GridViewOutlined from "@mui/icons-material/GridViewOutlined";
+import KeyOutlined from "@mui/icons-material/KeyOutlined";
+import PeopleOutlined from "@mui/icons-material/PeopleOutlined";
 import SettingsOutlined from "@mui/icons-material/SettingsOutlined";
 import TimelineOutlined from "@mui/icons-material/TimelineOutlined";
 import { accountUrl } from "@/auth/auth";
@@ -30,6 +32,12 @@ export function AvvadoShell({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const { copy } = usePreferences();
   const { account, signOut } = useSession();
+  const nav = copy.workspace.nav;
+  const visible = [
+    ...items,
+    { label: nav.access, path: "/access", Icon: KeyOutlined },
+    ...(account?.isOperator ? [...operatorItems, { label: nav.accounts, path: "/accounts", Icon: PeopleOutlined }] : [])
+  ];
   return (
     <div className="workspace">
       <aside className="sidebar">
@@ -38,7 +46,7 @@ export function AvvadoShell({ children }: { children: ReactNode }) {
         </Link>
         <nav>
           <ul className="nav-list">
-            {[...items, ...(account?.isOperator ? operatorItems : [])].map(({ label, path, Icon }) => (
+            {visible.map(({ label, path, Icon }) => (
               <li key={path}>
                 <Link
                   to={path}

@@ -90,6 +90,54 @@ export const de: Copy = {
     call: { title: "Was steht in deiner Post?", lead: "Lass avvado zuerst lesen." },
     tagline: "avvado · dein Begleiter für Dokumente."
   },
+  workspace: {
+    nav: { access: "Zugang", accounts: "Konten" },
+    status: { waitingAi: "Wartet auf KI" },
+    waitingAi:
+      "Der Text wurde gelesen. Die KI-Analyse wartet, weil das heutige Limit erreicht ist, und geht nach Mitternacht von selbst weiter.",
+    capabilities: {
+      "smb.sources": {
+        title: "SMB-Ordner",
+        body: "Verbinde Ordner auf deinem eigenen Netzwerkspeicher (NAS), damit avvado dort Dokumente findet."
+      },
+      "ai.raised": {
+        title: "Mehr KI-Analysen",
+        body: "Ein höheres Tageslimit für KI-Analysen, zum Beispiel um ein größeres Archiv abzuarbeiten."
+      }
+    },
+    access: {
+      title: "Zugang",
+      subtitle: "Was du in avvado nutzen kannst",
+      usageTitle: "KI-Analysen heute",
+      usageUnlimited: "Kein Limit: Du betreibst diese Installation.",
+      usage: "{used} von {limit} genutzt",
+      waiting: "{count} Dokument(e) warten auf eine Analyse",
+      resets: "Beginnt wieder um {time}",
+      held: "Hast du",
+      requested: "Angefragt, wartet auf einen Betreiber",
+      declined: "Am {date} abgelehnt. Du kannst noch einmal fragen.",
+      request: "Anfragen",
+      notePlaceholder: "Wofür brauchst du es? (optional)",
+      send: "Anfrage senden",
+      cancel: "Abbrechen",
+      sent: "Deine Anfrage wurde gesendet."
+    },
+    accounts: {
+      title: "Konten",
+      subtitle: "Alle, die sich angemeldet haben, und was sie nutzen dürfen",
+      empty: "Bisher hat sich niemand angemeldet.",
+      operator: "Betreiber",
+      operatorHint: "Betreiber haben jede Berechtigung.",
+      lastSeen: "Zuletzt gesehen am {date}",
+      grantedBy: "Vergeben von {name} am {date}",
+      openRequest: "Fragt nach {capability}",
+      approve: "Zustimmen",
+      decline: "Ablehnen",
+      grant: "Vergeben",
+      revoke: "Entziehen",
+      noNote: "Keine Notiz."
+    }
+  },
   legal: {
     label: "Rechtliches",
     names: { privacy: "Datenschutz", terms: "AGB", imprint: "Impressum" },

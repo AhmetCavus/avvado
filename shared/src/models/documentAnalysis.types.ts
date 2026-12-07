@@ -1,6 +1,7 @@
 import { SuggestedTodo } from "./documentTodo.types";
 
-export type DocumentAnalysisStatus = "completed" | "failed" | "empty";
+/** `waiting`: text is extracted and kept until the AI analysis gets a free slot. */
+export type DocumentAnalysisStatus = "completed" | "failed" | "empty" | "waiting";
 
 export interface DocumentAnalysis {
   id: string;

@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { ownerOf } from "../../platform/access";
+import { actorOf, ownerOf } from "../../platform/access";
 import { setupService } from "./setup.service";
 import { AiProvider, DocumentPathMode, OnboardingSubmitRequest } from "@avvado/shared";
 import { isSmbPath, normalizeSmbPath } from "../../services/smbPath.service";
@@ -86,7 +86,7 @@ export function createSetupRoutes() {
       response.status(400).json({ message: "Invalid source payload." });
       return;
     }
-    const result = await setupService.testPaths(payload);
+    const result = await setupService.testPaths(actorOf(response), payload);
     response.json(result);
   });
 

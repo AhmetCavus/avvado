@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { knownId, ownerOf } from "../../platform/access";
+import { actorOf, knownId, ownerOf } from "../../platform/access";
 import { documentSourceService } from "./documentSource.service";
 
 export function createDocumentSourceRoutes() {
@@ -51,7 +51,7 @@ export function createDocumentSourceRoutes() {
   });
 
   router.post("/:id/test-paths", async (request, response) => {
-    const result = await documentSourceService.testPaths(ownerOf(response), request.params.id);
+    const result = await documentSourceService.testPaths(actorOf(response), request.params.id);
     if (!result) {
       response.status(404).json({ message: "document source not found" });
       return;

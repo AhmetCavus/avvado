@@ -10,7 +10,10 @@ import type {
   OnboardingDefaults
 } from "@avvado/shared";
 
-export interface SourceDraft extends Omit<DocumentSource, "id" | "ownerId" | "createdAt" | "updatedAt"> {}
+export interface SourceDraft extends Omit<DocumentSource, "id" | "ownerId" | "createdAt" | "updatedAt" | "hasSmbPassword"> {
+  /** Typed in during setup; the server stores it sealed and never sends it back. */
+  smbPassword?: string;
+}
 
 export interface PipelineDraft {
   label: string;

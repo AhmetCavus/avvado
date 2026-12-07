@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { folderWatchService } from "../ingestion/folderWatchRegistry";
 import { settingsService } from "./settings.service";
+import { waitingAnalysisWorker } from "../ai-usage/waitingAnalysisWorker";
 
 export function createSettingsRoutes() {
   const router = Router();
@@ -14,6 +15,8 @@ export function createSettingsRoutes() {
     try {
       const payload = request.body;
       const settings = await settingsService.saveSettings(payload);
+      // Changed limits may let waiting documents go on today.
+      void waitingAnalysisWorker.trigger();
       response.json(settings);
     } catch (error) {
       response.status(400).json({
