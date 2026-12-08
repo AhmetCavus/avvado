@@ -1,9 +1,13 @@
 import { createCollection, Provider } from "yappio";
 import { OcrAiSettings } from "@avvado/shared";
 
-/** As stored: `smbPassword` is sealed (see platform/secrets) and never leaves the server. */
+/**
+ * As stored: `smbPassword` is sealed (see platform/secrets) and never leaves the server. Without one, the
+ * environment's `AVVADO_SMB_PASSWORD` applies, unless an operator removed the password (`smbPasswordRemoved`).
+ */
 export type StoredOcrAiSettings = Omit<OcrAiSettings, "hasSmbPassword"> & {
   smbPassword?: string;
+  smbPasswordRemoved?: boolean;
   key: string;
   createdAt: string;
   updatedAt: string;
@@ -21,6 +25,7 @@ const AppSettingModel = createCollection<StoredOcrAiSettings>("AppSetting").with
   smbHost: { ...Provider.String, required: false },
   smbUsername: { ...Provider.String, required: false },
   smbPassword: { ...Provider.String, required: false },
+  smbPasswordRemoved: { ...Provider.Boolean, required: false },
   documentRoot: { ...Provider.String, required: false },
   aiDailyLimit: { ...Provider.Number, required: false },
   aiRaisedDailyLimit: { ...Provider.Number, required: false },

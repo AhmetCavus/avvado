@@ -12,7 +12,7 @@ import { OnboardingStateResponse } from "@avvado/shared";
 import appSettingModel, { type AppSettingRecord } from "../../models/appSetting.model";
 import { nextStoredSecret } from "../../platform/secrets";
 import { normalizeAllowedHosts } from "../../services/smbHostAllowlist";
-import { APP_SETTING_KEY, toApiSettings } from "../../services/smbCredentials.service";
+import { APP_SETTING_KEY, environmentSmbPassword, toApiSettings } from "../../services/smbCredentials.service";
 import processingJobModel from "../../models/processingJob.model";
 
 const isValidAiProvider = (value: unknown): value is AiProvider => value === "agent" || value === "mock";
@@ -32,7 +32,7 @@ const mapSavedSettings = (record: AppSettingRecord): OcrAiSettings => ({
   smbAllowedHosts: record.smbAllowedHosts ?? [],
   aiDailyLimit: record.aiDailyLimit ?? DEFAULT_AI_DAILY_LIMIT,
   aiRaisedDailyLimit: record.aiRaisedDailyLimit ?? DEFAULT_AI_RAISED_DAILY_LIMIT,
-  ...toApiSettings(record)
+  ...toApiSettings(record, environmentSmbPassword(record))
 });
 
 /** A daily limit must be a whole number from 0 to 100000. */
@@ -52,7 +52,7 @@ const defaultSettings = (): OcrAiSettings => ({
   aiDailyLimit: DEFAULT_AI_DAILY_LIMIT,
   aiRaisedDailyLimit: DEFAULT_AI_RAISED_DAILY_LIMIT,
   // The environment's password stays a default for operators and is never stored.
-  ...toApiSettings({ smbHost: process.env.AVVADO_SMB_HOST, smbUsername: process.env.AVVADO_SMB_USERNAME }, process.env.AVVADO_SMB_PASSWORD)
+  ...toApiSettings({ smbHost: process.env.AVVADO_SMB_HOST, smbUsername: process.env.AVVADO_SMB_USERNAME }, environmentSmbPassword(null))
 });
 
 export const settingsService = {
@@ -102,12 +102,16 @@ export const settingsService = {
       updatedAt: new Date().toISOString()
     };
 
+    // Left out keeps what applies, the environment's password included; "" removes it, that one too.
+    const removed = payload.smbPassword === "" ? true : smbPassword === undefined ? existing?.smbPasswordRemoved : undefined;
+    const unset = { ...(smbPassword === undefined && { smbPassword: 1 }), ...(!removed && { smbPasswordRemoved: 1 }) };
     const saved = await appSettingModel.model
       .findOneAndUpdate(
         { key: APP_SETTING_KEY },
-        smbPassword === undefined
-          ? { $set: fields, $unset: { smbPassword: 1 } }
-          : { $set: { ...fields, smbPassword } },
+        {
+          $set: { ...fields, ...(smbPassword !== undefined && { smbPassword }), ...(removed && { smbPasswordRemoved: true }) },
+          ...(Object.keys(unset).length > 0 && { $unset: unset })
+        },
         { upsert: true, new: true }
       )
       .lean();

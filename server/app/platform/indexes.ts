@@ -12,6 +12,12 @@ type Indexed = { model: { collection: { createIndex(keys: object, options?: obje
 export const INDEXES: { collection: unknown; keys: Record<string, 1 | -1>; options?: object }[] = [
   { collection: capabilityGrantModel, keys: { ownerId: 1, capability: 1 }, options: { unique: true } },
   { collection: capabilityRequestModel, keys: { ownerId: 1, status: 1 } },
+  // At most one open request per account and capability, even when two arrive at the same moment.
+  {
+    collection: capabilityRequestModel,
+    keys: { ownerId: 1, capability: 1 },
+    options: { unique: true, partialFilterExpression: { status: "open" }, name: "one_open_request" }
+  },
   { collection: aiUsageModel, keys: { ownerId: 1, day: 1 }, options: { unique: true } },
   { collection: aiUsageModel, keys: { createdAt: 1 }, options: { expireAfterSeconds: 40 * 24 * 60 * 60 } }
 ];

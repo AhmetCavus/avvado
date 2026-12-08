@@ -29,6 +29,10 @@ export function toApiSettings(
   };
 }
 
+/** The environment's shared password, which applies while none is stored and nobody removed it. */
+export const environmentSmbPassword = (record: Pick<AppSettingRecord, "smbPasswordRemoved"> | null): string | undefined =>
+  record?.smbPasswordRemoved ? undefined : process.env.AVVADO_SMB_PASSWORD || undefined;
+
 export type SmbCredentials = {
   smbHost?: string;
   smbUsername?: string;
@@ -51,7 +55,7 @@ export async function loadSharedSmbCredentials(): Promise<SmbCredentials> {
   return {
     smbHost: record.smbHost,
     smbUsername: record.smbUsername,
-    smbPassword: openOptional(record.smbPassword)
+    smbPassword: openOptional(record.smbPassword) ?? environmentSmbPassword(record)
   };
 }
 

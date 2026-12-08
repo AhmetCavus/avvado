@@ -7,6 +7,7 @@ import { toApiSource } from "../../services/smbCredentials.service";
 import { logger } from "../../utils/logger";
 import { toApiEntity } from "../../utils/toApiEntity";
 import { grantEvents } from "../access/grant.service";
+import { documentAnalysisService } from "../ai/DocumentAnalysisService";
 import { DocumentIngestionProcessor } from "../ingestion/DocumentIngestionProcessor";
 import { enqueueProcessing } from "../ingestion/processingQueue";
 import { aiUsageService } from "./aiUsage.service";
@@ -62,8 +63,11 @@ export class WaitingAnalysisWorker {
     });
   }
 
-  /** One pass over every account with waiting documents. Returns how many documents were analyzed. */
-  async runOnce(now = new Date()): Promise<number> {
+  /**
+   * One pass over every account with waiting documents. Returns how many documents were analyzed. `clock` is
+   * asked at every reservation, so a pass that runs past midnight charges the new day.
+   */
+  async runOnce(clock: () => Date = () => new Date()): Promise<number> {
     const waiting = (await documentModel.model
       .find({ status: "waiting_ai" })
       .sort({ createdAt: 1 })
@@ -85,7 +89,11 @@ export class WaitingAnalysisWorker {
         if (!analysis || !(await documentModel.model.exists({ _id: document.id, ownerId, status: "waiting_ai" }))) {
           continue;
         }
-        if (!(await aiUsageService.reserve(actor, now))) {
+        // With AI turned off nothing is taken from the limit, and the documents keep waiting with their text.
+        if (!(await documentAnalysisService.isEnabled())) {
+          return analyzed;
+        }
+        if (!(await aiUsageService.reserve(actor, clock()))) {
           break;
         }
         if (await this.processor.analyzeWaiting(document, await this.sourceOf(ownerId, analysis.sourceId))) {

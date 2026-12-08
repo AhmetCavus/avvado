@@ -173,7 +173,7 @@ describe("the waiting worker", () => {
     const parked = await parkMany(30);
     await setLimit(20);
     const worker = new WaitingAnalysisWorker(processor());
-    assert.equal(await worker.runOnce(at), 20);
+    assert.equal(await worker.runOnce(() => at), 20);
     const statuses = parked.map(statusOf);
     assert.deepEqual(statuses.slice(0, 20), Array(20).fill("imported"));
     assert.deepEqual(statuses.slice(20), Array(10).fill("waiting_ai"));
@@ -189,7 +189,7 @@ describe("the waiting worker", () => {
     const [kept, deleted] = await parkMany(2);
     await documentService.remove(OWNER, deleted!.id);
     await setLimit(5);
-    assert.equal(await new WaitingAnalysisWorker(processor()).runOnce(at), 1);
+    assert.equal(await new WaitingAnalysisWorker(processor()).runOnce(() => at), 1);
     assert.equal(statusOf(kept!), "imported");
     assert.equal(used(), 1);
   });
@@ -198,10 +198,29 @@ describe("the waiting worker", () => {
     const parked = await parkMany(3);
     await setLimit(1);
     const worker = new WaitingAnalysisWorker(processor());
-    assert.equal(await worker.runOnce(at), 1);
+    assert.equal(await worker.runOnce(() => at), 1);
     await setLimit(3);
-    assert.equal(await worker.runOnce(at), 2);
+    assert.equal(await worker.runOnce(() => at), 2);
     assert.deepEqual(parked.map(statusOf), ["imported", "imported", "imported"]);
+  });
+
+  test("with AI turned off, waiting documents keep waiting and nothing is counted", async () => {
+    const parked = await parkMany(2);
+    await setLimit(5, "mock");
+    assert.equal(await new WaitingAnalysisWorker(processor()).runOnce(() => at), 0);
+    assert.deepEqual(parked.map(statusOf), ["waiting_ai", "waiting_ai"]);
+    assert.equal(used(), 0);
+    assert.equal(agentCalls.length, 0);
+    assert.ok(analyses.docs.every((doc) => doc.status === "waiting" && doc.fullText === extractedText));
+  });
+
+  test("a pass that runs past midnight charges each analysis to its own day", async () => {
+    await parkMany(2);
+    await setLimit(5);
+    const times = [new Date("2026-12-07T22:59:59Z"), new Date("2026-12-07T23:00:01Z")];
+    let call = 0;
+    assert.equal(await new WaitingAnalysisWorker(processor()).runOnce(() => times[Math.min(call++, 1)]!), 2);
+    assert.deepEqual(usage.docs.map((doc) => [doc.day, doc.count]).sort(), [["2026-12-07", 1], ["2026-12-08", 1]]);
   });
 });
 

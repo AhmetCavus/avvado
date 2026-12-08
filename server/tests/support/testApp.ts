@@ -1,6 +1,7 @@
 import express, { json, type Router } from "express";
 import type { AddressInfo } from "node:net";
 import type { SignedIn } from "../../app/features/access/grant.service";
+import { apiErrors } from "../../app/platform/http";
 
 /** Who a test request is: the `x-test-account` header holds the account as JSON. */
 export const whoFromHeader = (response: express.Response): SignedIn => response.locals.account as SignedIn;
@@ -17,9 +18,7 @@ export async function serve(mounts: Record<string, Router>) {
   for (const [path, router] of Object.entries(mounts)) {
     app.use(path, router);
   }
-  app.use((error: Error, _request: express.Request, response: express.Response, _next: express.NextFunction) => {
-    response.status(500).json({ message: error.message });
-  });
+  app.use(apiErrors);
   const server = app.listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -34,5 +33,5 @@ export async function serve(mounts: Record<string, Router>) {
     return { status: response.status, body: text ? JSON.parse(text) : undefined };
   };
 
-  return { call, close: () => new Promise((resolve) => server.close(resolve)) };
+  return { base, call, close: () => new Promise((resolve) => server.close(resolve)) };
 }

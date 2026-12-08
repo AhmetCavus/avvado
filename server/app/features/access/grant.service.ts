@@ -12,15 +12,14 @@ import capabilityGrantModel, { type CapabilityGrantRecord } from "../../models/c
 import capabilityRequestModel, { type CapabilityRequestRecord } from "../../models/capabilityRequest.model";
 import knownAccountModel, { type KnownAccountRecord } from "../../models/knownAccount.model";
 import { isOperatorRole, type Actor } from "../../platform/access";
+import { HttpError } from "../../platform/http";
 import { toApiEntity } from "../../utils/toApiEntity";
 
-/** A failure the routes answer with a status code. */
-export class AccessError extends Error {
-  constructor(
-    readonly status: 400 | 403 | 404 | 409,
-    message: string
-  ) {
-    super(message);
+/** A failure the API answers with its status and message. */
+export class AccessError extends HttpError {
+  constructor(status: 400 | 403 | 404 | 409, message: string) {
+    super(status, message);
+    this.name = "AccessError";
   }
 }
 
@@ -126,20 +125,29 @@ export const grantService = {
     if (await this.holds(actor, wanted)) {
       throw new AccessError(409, "You already hold this capability.");
     }
-    const open = (await capabilityRequestModel.model
-      .findOne({ ownerId: actor.ownerId, capability: wanted, status: "open" })
-      .lean()) as CapabilityRequestRecord | null;
+    const findOpen = async () =>
+      (await capabilityRequestModel.model
+        .findOne({ ownerId: actor.ownerId, capability: wanted, status: "open" })
+        .lean()) as CapabilityRequestRecord | null;
+    const open = await findOpen();
     if (open) {
       return toRequestInfo(open);
     }
-    const created = await capabilityRequestModel.model.create({
-      ownerId: actor.ownerId,
-      capability: wanted,
-      note: text,
-      status: "open",
-      createdAt: new Date().toISOString()
-    });
-    return toRequestInfo(("toObject" in created ? created.toObject() : created) as CapabilityRequestRecord);
+    try {
+      const created = await capabilityRequestModel.model.create({
+        ownerId: actor.ownerId,
+        capability: wanted,
+        note: text,
+        status: "open",
+        createdAt: new Date().toISOString()
+      });
+      return toRequestInfo(("toObject" in created ? created.toObject() : created) as CapabilityRequestRecord);
+    } catch (error) {
+      // A request that arrived at the same moment was stored first (unique index `one_open_request`).
+      const winner = (error as { code?: number }).code === 11000 ? await findOpen() : null;
+      if (!winner) throw error;
+      return toRequestInfo(winner);
+    }
   },
 
   async requestsOf(ownerId: string): Promise<CapabilityRequestInfo[]> {

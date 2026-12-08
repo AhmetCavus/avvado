@@ -126,12 +126,17 @@ class FakeQuery<T> implements PromiseLike<T> {
 export class FakeModel {
   readonly docs: Doc[] = [];
 
-  constructor(private readonly uniqueIndexes: string[][] = []) {}
+  /** A unique index is its keys, or its keys and a filter for a partial index (`partialFilterExpression`). */
+  constructor(private readonly uniqueIndexes: (string[] | { keys: string[]; where: Doc })[] = []) {}
 
   private checkUnique(candidate: Doc) {
-    for (const index of this.uniqueIndexes) {
+    for (const entry of this.uniqueIndexes) {
+      const { keys: index, where } = Array.isArray(entry) ? { keys: entry, where: {} } : entry;
+      const covered = (doc: Doc) => Object.entries(where).every(([key, value]) => doc[key] === value);
+      if (!covered(candidate)) continue;
       const clash = this.docs.find(
-        (doc) => doc._id !== candidate._id && index.every((key) => String(doc[key]) === String(candidate[key]))
+        (doc) =>
+          doc._id !== candidate._id && covered(doc) && index.every((key) => String(doc[key]) === String(candidate[key]))
       );
       if (clash) {
         throw new DuplicateKeyError(index);

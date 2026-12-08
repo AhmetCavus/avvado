@@ -9,6 +9,7 @@ import { documentSourceService } from "../app/features/document-sources/document
 import { settingsService } from "../app/features/settings/settings.service";
 import { setupService } from "../app/features/setup/setup.service";
 import { open } from "../app/platform/secrets";
+import { loadSharedSmbCredentials } from "../app/services/smbCredentials.service";
 import { FakeModel, useFake } from "./support/fakeModel";
 
 const KEY = randomBytes(32).toString("base64");
@@ -89,6 +90,29 @@ describe("the shared SMB password in the settings", () => {
     assert.equal((await settingsService.saveSettings(input)).hasSmbPassword, true);
     assert.equal((await settingsService.saveSettings({ ...input, smbPassword: "" })).hasSmbPassword, false);
     assert.ok(!("smbPassword" in settings.docs[0]!));
+  });
+
+  test("from the environment stays after the first save, until it is removed", async () => {
+    process.env.AVVADO_SMB_PASSWORD = "from-env";
+    try {
+      assert.equal((await settingsService.getSettings()).hasSmbPassword, true);
+      // Saving other settings unchanged must not drop the environment's password.
+      assert.equal((await settingsService.saveSettings(input)).hasSmbPassword, true);
+      assert.equal((await loadSharedSmbCredentials()).smbPassword, "from-env");
+      assert.ok(!("smbPassword" in settings.docs[0]!), "the environment's password is never stored");
+
+      // Removing it removes the environment's one as well, and later saves keep it removed.
+      assert.equal((await settingsService.saveSettings({ ...input, smbPassword: "" })).hasSmbPassword, false);
+      assert.equal((await settingsService.saveSettings(input)).hasSmbPassword, false);
+      assert.equal((await loadSharedSmbCredentials()).smbPassword, undefined);
+
+      // A new password applies again, and removing it later still works.
+      await settingsService.saveSettings({ ...input, smbPassword: "typed" });
+      assert.equal((await loadSharedSmbCredentials()).smbPassword, "typed");
+      assert.ok(!("smbPasswordRemoved" in settings.docs[0]!));
+    } finally {
+      delete process.env.AVVADO_SMB_PASSWORD;
+    }
   });
 
   test("cannot be stored without a key", async () => {

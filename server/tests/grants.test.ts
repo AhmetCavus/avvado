@@ -28,7 +28,7 @@ let documents: FakeModel;
 beforeEach(() => {
   known = useFake(knownAccountModel, new FakeModel([["ownerId"]]));
   grants = useFake(capabilityGrantModel, new FakeModel([["ownerId", "capability"]]));
-  requests = useFake(capabilityRequestModel);
+  requests = useFake(capabilityRequestModel, new FakeModel([{ keys: ["ownerId", "capability"], where: { status: "open" } }]));
   aiUsage = useFake(aiUsageModel, new FakeModel([["ownerId", "day"]]));
   useFake(appSettingModel);
   documents = useFake(documentModel);
@@ -142,6 +142,23 @@ describe("requests", () => {
     const second = (await app.call(anna, "POST", "/api/account/requests", { capability: "ai.raised" })).body;
     assert.equal(second.id, first.id);
     assert.equal(requests.docs.length, 1);
+  });
+
+  test("two requests at the same moment store one open request", async () => {
+    // Both look before either is stored, so neither sees the other; the unique index lets only one through.
+    const findOne = requests.findOne.bind(requests);
+    let looks = 0;
+    requests.findOne = ((filter: Record<string, unknown>) => findOne(looks++ < 2 ? { _id: "none" } : filter)) as never;
+    try {
+      const first = await app.call(anna, "POST", "/api/account/requests", { capability: "ai.raised" });
+      const second = await app.call(anna, "POST", "/api/account/requests", { capability: "ai.raised" });
+      assert.equal(first.status, 201);
+      assert.equal(second.status, 201);
+      assert.equal(second.body.id, first.body.id);
+      assert.equal(requests.docs.length, 1);
+    } finally {
+      requests.findOne = findOne;
+    }
   });
 
   test("notes over 500 characters, unknown capabilities and operator requests are refused", async () => {

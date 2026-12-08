@@ -1,5 +1,5 @@
 import { env } from "./config/env";
-import type { Express, NextFunction, Request, Response } from "express";
+import type { Express, Request, Response } from "express";
 import { json } from "express";
 import { existsSync, readFileSync } from "fs";
 import { resolve } from "path";
@@ -26,6 +26,7 @@ import { ensureIndexes } from "./platform/indexes";
 import { documentService } from "./features/documents/document.service";
 import { waitingAnalysisWorker } from "./features/ai-usage/waitingAnalysisWorker";
 import { installBoundaryFirst } from "./platform/boundary";
+import { apiErrors } from "./platform/http";
 import { toApiSource } from "./services/smbCredentials.service";
 import { logger } from "./utils/logger";
 
@@ -124,19 +125,7 @@ app.use((server) => {
   server.use(ApiRoutes.settings, createSettingsRoutes());
   server.use("/api/admin", createAdminRoutes());
 
-  server.use("/api", (error: { status?: number; message?: string }, _: Request, response: Response, next: NextFunction) => {
-    if (response.headersSent) {
-      next(error);
-      return;
-    }
-    const status = error.status ?? 500;
-    if (status === 500) {
-      logger.error("Request failed", error.message ?? "unknown error");
-    }
-    response.status(status).json({
-      message: status === 413 ? "This file is too large." : status < 500 ? "Invalid request." : "Something went wrong."
-    });
-  });
+  server.use("/api", apiErrors);
 });
 
 app.start().then(async () => {
