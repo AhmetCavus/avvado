@@ -25,6 +25,19 @@ Limits per account: 10 MB per PDF, 100 documents, 20 uploads a day
 The roles `admin` and `root` also get folder sources, the processing queue and the settings, because
 these reach the server's own files. A folder's documents go to the archive of whoever set it up.
 
+## SMB passwords
+
+avvado stores SMB passwords sealed with `AVVADO_SECRET_KEY` from `server/.env`, and never sends them back to the
+site. Create the key once and keep a copy apart from the database backups:
+
+```bash
+openssl rand -base64 32
+```
+
+Without the key, avvado refuses to store SMB passwords. On start it seals passwords that are still stored in plain
+text, and it warns if the key is missing. If the key is lost, documents are unaffected, but every stored SMB password
+has to be entered again.
+
 ## AI
 
 Connect an agent named `reader` to avvado in Yappai Host (app details, **Agents**). Without it, or

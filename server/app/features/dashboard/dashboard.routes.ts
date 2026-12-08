@@ -1,13 +1,8 @@
 import { Router } from "express";
-import { ownerOf } from "../../platform/access";
-import { dashboardService } from "./dashboard.service";
+import * as controller from "./dashboard.controller";
 
 export function createDashboardRoutes() {
   const router = Router();
-
-  router.get("/stats", async (_, response) => {
-    response.json(await dashboardService.getStats(ownerOf(response)));
-  });
-
+  router.get("/stats", controller.stats);
   return router;
 }

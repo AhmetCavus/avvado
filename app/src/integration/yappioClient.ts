@@ -4,6 +4,9 @@ import { apiBase, auth } from "@/auth/auth";
 export const clientRoutes: typeof ApiRoutes = {
   health: "/api/health",
   account: "/api/account",
+  accountRequests: "/api/account/requests",
+  adminAccounts: "/api/admin/accounts",
+  adminRequests: "/api/admin/requests",
   dashboard: "/api/dashboard",
   documents: "/api/documents",
   documentAnalyses: "/api/document-analyses",

@@ -27,6 +27,12 @@ export function describeFailure(error: unknown): string {
 export class DocumentAnalysisService {
   constructor(private readonly provider: AiDocumentAnalysisProvider = new AgentDocumentAnalysisProvider()) {}
 
+  /** Whether documents are read by the agent at all; with AI off, avvado only extracts text. */
+  async isEnabled(): Promise<boolean> {
+    const { aiProvider } = await settingsService.getSettings();
+    return aiProvider === "agent";
+  }
+
   /** Never throws: a document whose text was read is kept even without suggestions. */
   async analyze(input: AiDocumentAnalysisInput): Promise<AnalysisOutcome> {
     try {

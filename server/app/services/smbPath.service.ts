@@ -2,7 +2,13 @@ import { execFile } from "node:child_process";
 import { resolve as resolvePath } from "node:path";
 import { access, constants } from "node:fs/promises";
 import type { TestPathEntry } from "@avvado/shared";
+import appSettingModel from "../models/appSetting.model";
+import type { Actor } from "../platform/access";
+import { redactSecret } from "../platform/secrets";
 import { logger } from "../utils/logger";
+import { isHostAllowed } from "./smbHostAllowlist";
+
+const APP_SETTING_KEY = "ocr-ai";
 
 const SMB_PREFIXES = [/^\\\\/, /^\/\//, /^smb:\/\//i] as const;
 const SMBCLIENT_CANDIDATES = ["/usr/bin/smbclient", "/bin/smbclient", "/usr/local/bin/smbclient"];
@@ -109,10 +115,11 @@ const parseSmbPathInfo = (value: string): SmbPathInfo | null => {
   };
 };
 
-type SmbClientResult = { ok: true } | { ok: false; reason: string; code?: "missing-binary" };
+type SmbFailureCode = "missing-binary" | "not-allowed";
+type SmbClientResult = { ok: true } | { ok: false; reason: string; code?: SmbFailureCode };
 type SmbClientCommandResult =
   | { ok: true; stdout: string }
-  | { ok: false; reason: string; code?: "missing-binary" };
+  | { ok: false; reason: string; code?: SmbFailureCode };
 
 export type SmbFileEntry = {
   name: string;
@@ -204,7 +211,7 @@ const getSmbClientCommand = async (): Promise<string> => {
   return candidate;
 };
 
-const runSmbClientCommand = async (
+const spawnSmbClient = async (
   host: string,
   share: string,
   username?: string,
@@ -231,7 +238,7 @@ const runSmbClientCommand = async (
           );
           if (allowRetry) {
             cachedSmbClientPath = null;
-            runSmbClientCommand(host, share, username, password, timeoutMs, false, remoteCommand)
+            spawnSmbClient(host, share, username, password, timeoutMs, false, remoteCommand)
               .then((retryResult) => resolve(retryResult))
               .catch(() =>
                 resolve({
@@ -273,7 +280,7 @@ const runSmbClientCommand = async (
           }`
         );
         cachedSmbClientPath = null;
-        runSmbClientCommand(host, share, username, password, timeoutMs, false, remoteCommand)
+        spawnSmbClient(host, share, username, password, timeoutMs, false, remoteCommand)
           .then((retryResult) => resolve(retryResult))
           .catch(() =>
             resolve({
@@ -292,7 +299,62 @@ const runSmbClientCommand = async (
   });
 };
 
+/** The process runner; tests replace `run` to see whether smbclient would have been started. */
+export const smbClient = { run: spawnSmbClient };
+
+/** Where the allowlist comes from; tests replace `load`. */
+export const smbAllowlistSource = {
+  async load(): Promise<string[]> {
+    const record = (await appSettingModel.model
+      .findOne({ key: APP_SETTING_KEY })
+      .select({ smbAllowedHosts: 1 })
+      .lean()) as { smbAllowedHosts?: string[] } | null;
+    return record?.smbAllowedHosts ?? [];
+  }
+};
+
+/** Why an actor may not connect to a host, or `null` when it may. Operators may connect anywhere. */
+export async function smbAccessDenied(actor: Actor, host: string): Promise<string | null> {
+  if (actor.isOperator) {
+    return null;
+  }
+  const allowed = await smbAllowlistSource.load();
+  if (allowed.length === 0) {
+    return "No SMB hosts are allowed yet. An operator has to add the host to the SMB allowlist first.";
+  }
+  if (!isHostAllowed(host, allowed)) {
+    return `The SMB host "${host}" is not allowed. An operator can add it to the SMB allowlist.`;
+  }
+  return null;
+}
+
+/**
+ * The only way to start smbclient. `actor` says on whose behalf the connection is made: accounts that are not
+ * operators reach only hosts on the allowlist. Messages never contain the password.
+ */
+const runSmbClientCommand = async (
+  actor: Actor,
+  host: string,
+  share: string,
+  username?: string,
+  password?: string,
+  timeoutMs = 5000,
+  allowRetry = true,
+  remoteCommand = "exit"
+): Promise<SmbClientCommandResult> => {
+  const denied = await smbAccessDenied(actor, host);
+  if (denied) {
+    return { ok: false, reason: denied, code: "not-allowed" };
+  }
+  const result = await smbClient.run(host, share, username, password, timeoutMs, allowRetry, remoteCommand);
+  if (result.ok) {
+    return result;
+  }
+  return { ...result, reason: redactSecret(result.reason, password) };
+};
+
 const executeSmbClient = async (
+  actor: Actor,
   host: string,
   share: string,
   username?: string,
@@ -301,7 +363,7 @@ const executeSmbClient = async (
   allowRetry = true,
   remoteCommand = "exit"
 ): Promise<SmbClientResult> => {
-  const result = await runSmbClientCommand(host, share, username, password, timeoutMs, allowRetry, remoteCommand);
+  const result = await runSmbClientCommand(actor, host, share, username, password, timeoutMs, allowRetry, remoteCommand);
   return result.ok ? { ok: true } : result;
 };
 
@@ -345,6 +407,7 @@ export const sanitizeSmbClientPath = (value: string): string => {
 };
 
 const checkSmbPathWithClient = async (
+  actor: Actor,
   sourceKey: string,
   sourceIndex: number | undefined,
   type: SmbPathType,
@@ -365,7 +428,7 @@ const checkSmbPathWithClient = async (
   } catch (error) {
     return smbPathError(sourceKey, sourceIndex, type, path, (error as Error).message);
   }
-  const probeResult = await executeSmbClient(host, share, username, password, 5000, false, command);
+  const probeResult = await executeSmbClient(actor, host, share, username, password, 5000, false, command);
   if (!probeResult.ok) {
     return smbPathError(sourceKey, sourceIndex, type, path, `SMB path not reachable: ${probeResult.reason}`);
   }
@@ -374,6 +437,7 @@ const checkSmbPathWithClient = async (
 };
 
 export const checkSmbPath = async (
+  actor: Actor,
   sourceKey: string,
   type: SmbPathType,
   path: string | undefined,
@@ -405,6 +469,17 @@ export const checkSmbPath = async (
     );
   }
 
+  const share = parseSmbPathInfo(normalizedPath);
+  if (!share) {
+    return smbPathError(sourceKey, sourceIndex, type, path, "Invalid SMB path format. Use //host/share/path.");
+  }
+
+  // Before anything else, so an account learns nothing about a host it may not reach.
+  const denied = await smbAccessDenied(actor, share.host);
+  if (denied) {
+    return smbPathError(sourceKey, sourceIndex, type, path, denied);
+  }
+
   if (!credentials.smbUsername?.trim() || !credentials.smbPassword?.trim()) {
     return smbPathError(
       sourceKey,
@@ -415,12 +490,8 @@ export const checkSmbPath = async (
     );
   }
 
-  const share = parseSmbPathInfo(normalizedPath);
-  if (!share) {
-    return smbPathError(sourceKey, sourceIndex, type, path, "Invalid SMB path format. Use //host/share/path.");
-  }
-
   const canProbeViaSmbClient = await executeSmbClient(
+    actor,
     share.host,
     share.share,
     credentials.smbUsername,
@@ -429,7 +500,8 @@ export const checkSmbPath = async (
   logger.info(`SMB probe result: source=${sourceKey} path=${share.host}/${share.share} ok=${canProbeViaSmbClient.ok}`);
 
   if (!canProbeViaSmbClient.ok) {
-    if (canProbeViaSmbClient.code === "missing-binary") {
+    // Looking at the server's own file system instead is for operators only.
+    if (canProbeViaSmbClient.code === "missing-binary" && actor.isOperator) {
       const fsResult = await checkFilesystemAccess(sourceKey, sourceIndex, type, path, true);
       if (fsResult.result === "failed") {
         return {
@@ -458,6 +530,7 @@ export const checkSmbPath = async (
   }
 
   return await checkSmbPathWithClient(
+    actor,
     sourceKey,
     sourceIndex,
     type,
@@ -502,6 +575,7 @@ const parseSmbLsOutput = (stdout: string, normalizedPath: string): SmbFileEntry[
 };
 
 export const listSmbPdfFiles = async (
+  actor: Actor,
   path: string,
   credentials: {
     smbHost?: string;
@@ -527,6 +601,7 @@ export const listSmbPdfFiles = async (
     ? `cd "${sanitizeSmbClientPath(share.subPath)}"; ls`
     : "ls";
   const result = await runSmbClientCommand(
+    actor,
     share.host,
     share.share,
     credentials.smbUsername,

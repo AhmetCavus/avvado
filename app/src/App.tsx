@@ -12,6 +12,8 @@ import { ProcessingJobDetailsPage } from "@/features/processing/ProcessingJobDet
 import { ProcessingJobsPage } from "@/features/processing/ProcessingJobsPage";
 import { DocumentSourcesPage } from "@/features/document-sources/DocumentSourcesPage";
 import { SettingsPage } from "@/features/settings/SettingsPage";
+import { AccessPage } from "@/features/access/AccessPage";
+import { AccountsPage } from "@/features/access/AccountsPage";
 import { LEGAL_PAGES } from "@/lib/legal";
 import { AuthPage } from "@/pages/AuthPage";
 import { LandingPage } from "@/pages/LandingPage";
@@ -42,6 +44,9 @@ function Workspace() {
         <Route path="/documents" element={<DocumentsPage />} />
         <Route path="/documents/:id" element={<DocumentDetailsPage />} />
         <Route path="/todos" element={<TodosPage />} />
+        <Route path="/access" element={<AccessPage />} />
+        {/* Accounts and grants do not depend on the installation's setup. */}
+        {account?.isOperator && <Route path="/accounts" element={<AccountsPage />} />}
         {account?.isOperator &&
           OPERATOR_PAGES.map(({ path, element }) => (
             <Route key={path} path={path} element={<SetupGuard>{element}</SetupGuard>} />

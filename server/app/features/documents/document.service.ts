@@ -100,7 +100,10 @@ export const documentService = {
     return deletedCount > 0;
   },
 
-  /** Work that a restart cut off will not go on by itself. */
+  /**
+   * Work that a restart cut off will not go on by itself. Documents waiting for AI (`waiting_ai`) are not
+   * touched: their text is kept, and the waiting worker picks them up again.
+   */
   async failInterrupted() {
     await Promise.all([
       documentModel.model.updateMany({ status: "processing" }, { $set: { status: "failed" } }),

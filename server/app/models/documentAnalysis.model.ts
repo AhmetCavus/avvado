@@ -24,7 +24,7 @@ const DocumentAnalysisModel = createCollection<DocumentAnalysis>("DocumentAnalys
   status: {
     ...Provider.Select,
     required: true,
-    enum: ["completed", "failed", "empty"] as const,
+    enum: ["completed", "failed", "empty", "waiting"] as const,
     default: "completed" as const
   },
   extractedEntities: {

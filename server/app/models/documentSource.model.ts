@@ -1,7 +1,10 @@
 import { createCollection, Provider } from "yappio";
 import { DocumentSource } from "@avvado/shared";
 
-const DocumentSourceModel = createCollection<DocumentSource>("DocumentSource").withSchema({
+/** As stored: `smbPassword` is sealed (see platform/secrets) and never leaves the server. */
+export type StoredDocumentSource = Omit<DocumentSource, "hasSmbPassword"> & { smbPassword?: string };
+
+const DocumentSourceModel = createCollection<StoredDocumentSource>("DocumentSource").withSchema({
   ownerId: { ...Provider.String, required: true },
   label: { ...Provider.String, required: true },
   key: { ...Provider.String, required: true, unique: true },
@@ -26,5 +29,5 @@ const DocumentSourceModel = createCollection<DocumentSource>("DocumentSource").w
   updatedAt: { ...Provider.String, required: true, default: () => new Date().toISOString() }
 });
 
-export type DocumentSourceRecord = DocumentSource & { _id?: unknown };
+export type DocumentSourceRecord = StoredDocumentSource & { _id?: unknown };
 export default DocumentSourceModel;

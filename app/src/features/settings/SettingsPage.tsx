@@ -4,6 +4,7 @@ import {
   Box,
   Button,
   Card,
+  Checkbox,
   CircularProgress,
   Dialog,
   DialogActions,
@@ -19,10 +20,20 @@ import {
   Typography
 } from "@mui/material";
 import { useNavigate } from "react-router-dom";
-import { type OcrAiSettings } from "@avvado/shared";
+import type { OcrAiSettings, OcrAiSettingsInput } from "@avvado/shared";
+import { DEFAULT_LIMITS } from "@/lib/accessConstants";
 import { fetchSettings, resetSetup, saveSettings } from "./settingsApi";
 
 const toText = (languages: string[]) => languages.join(", ");
+
+/** One host per line. */
+const toHosts = (value: string) =>
+  value
+    .split(/\r?\n/)
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+
+const toLimit = (value: string) => (value.trim() === "" ? Number.NaN : Number(value));
 
 const toArray = (value: string) =>
   value
@@ -42,8 +53,25 @@ export function SettingsPage() {
   const [formState, setFormState] = useState<OcrAiSettings>({
     ocrBridgeUrl: "http://ocr-bridge:8090",
     ocrLanguages: ["deu", "eng", "tur"],
-    aiProvider: "agent"
+    aiProvider: "agent",
+    hasSmbPassword: false,
+    smbAllowedHosts: [],
+    aiDailyLimit: DEFAULT_LIMITS.daily,
+    aiRaisedDailyLimit: DEFAULT_LIMITS.raised
   });
+  const [hostsText, setHostsText] = useState("");
+  const [limits, setLimits] = useState({ daily: String(DEFAULT_LIMITS.daily), raised: String(DEFAULT_LIMITS.raised) });
+  /** Empty keeps the stored password; only a typed value or "remove" changes it. */
+  const [newPassword, setNewPassword] = useState("");
+  const [removePassword, setRemovePassword] = useState(false);
+
+  const showSaved = (settings: OcrAiSettings) => {
+    setFormState(settings);
+    setHostsText(settings.smbAllowedHosts.join("\n"));
+    setLimits({ daily: String(settings.aiDailyLimit), raised: String(settings.aiRaisedDailyLimit) });
+    setNewPassword("");
+    setRemovePassword(false);
+  };
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -53,7 +81,7 @@ export function SettingsPage() {
         if (!active) {
           return;
         }
-        setFormState(settings);
+        showSaved(settings);
       })
       .catch(() => {
         setError("Unable to load settings. Using local defaults.");
@@ -75,12 +103,16 @@ export function SettingsPage() {
     setSaving(true);
     setError("");
     try {
-      const payload: OcrAiSettings = {
-        ...formState,
-        ocrLanguages: toArray(maskedLanguages)
+      const { hasSmbPassword: _shown, ...editable } = formState;
+      const payload: OcrAiSettingsInput = {
+        ...editable,
+        ocrLanguages: toArray(maskedLanguages),
+        smbAllowedHosts: toHosts(hostsText),
+        aiDailyLimit: toLimit(limits.daily),
+        aiRaisedDailyLimit: toLimit(limits.raised),
+        ...(removePassword ? { smbPassword: "" } : newPassword ? { smbPassword: newPassword } : {})
       };
-      const saved = await saveSettings(payload);
-      setFormState(saved);
+      showSaved(await saveSettings(payload));
       setNotice("Settings saved.");
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Could not save settings.");
@@ -170,6 +202,76 @@ export function SettingsPage() {
           <Typography variant="body2" color="text.secondary">
             The agent connected to avvado in Yappai Host reads new documents. Its model is set there.
           </Typography>
+
+          <Typography variant="h6">AI limits</Typography>
+          <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { sm: "1fr 1fr" } }}>
+            <TextField
+              label="AI analyses per day"
+              type="number"
+              inputProps={{ min: 0, step: 1 }}
+              helperText="For every account. Operators are not limited."
+              value={limits.daily}
+              onChange={(event) => setLimits((current) => ({ ...current, daily: event.target.value }))}
+            />
+            <TextField
+              label="AI analyses per day, raised"
+              type="number"
+              inputProps={{ min: 0, step: 1 }}
+              helperText='For accounts holding "More AI analyses".'
+              value={limits.raised}
+              onChange={(event) => setLimits((current) => ({ ...current, raised: event.target.value }))}
+            />
+          </Box>
+
+          <Typography variant="h6">Shared SMB access</Typography>
+          <Typography variant="body2" color="text.secondary">
+            Used for operators&apos; SMB sources without their own credentials. Other accounts never use it.
+          </Typography>
+          <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { sm: "1fr 1fr" } }}>
+            <TextField
+              label="SMB host"
+              value={formState.smbHost ?? ""}
+              onChange={(event) => setFormState((current) => ({ ...current, smbHost: event.target.value }))}
+            />
+            <TextField
+              label="SMB username"
+              autoComplete="off"
+              value={formState.smbUsername ?? ""}
+              onChange={(event) => setFormState((current) => ({ ...current, smbUsername: event.target.value }))}
+            />
+          </Box>
+          <TextField
+            label="SMB password"
+            type="password"
+            autoComplete="new-password"
+            disabled={removePassword}
+            placeholder={formState.hasSmbPassword ? "•••••••• (set)" : ""}
+            helperText={
+              removePassword
+                ? "The stored password will be removed when you save."
+                : formState.hasSmbPassword
+                  ? "A password is set. Leave this empty to keep it."
+                  : "No password is set."
+            }
+            value={newPassword}
+            onChange={(event) => setNewPassword(event.target.value)}
+          />
+          {formState.hasSmbPassword ? (
+            <FormControlLabel
+              control={<Checkbox checked={removePassword} onChange={(event) => setRemovePassword(event.target.checked)} />}
+              label="Remove the stored password"
+            />
+          ) : null}
+
+          <TextField
+            label="Allowed SMB hosts"
+            multiline
+            minRows={3}
+            fullWidth
+            helperText="One host name or IP address per line. Accounts that are not operators can reach only these hosts. Empty: none."
+            value={hostsText}
+            onChange={(event) => setHostsText(event.target.value)}
+          />
           <Button variant="contained" disabled={saving} onClick={submit}>
             Save settings
           </Button>
