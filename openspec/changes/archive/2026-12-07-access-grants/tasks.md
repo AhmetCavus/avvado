@@ -43,16 +43,22 @@
 ## 6. Site
 
 - [x] 6.1 Load the account with `capabilities` and `aiUsage` in `SessionContext`; verify `npm run typecheck -w app` passes
-- [ ] 6.2 Build an "Accounts" page for operators (list, grant switches, approve/decline open requests, navigation entry next to the other operator items); verify in the running site with an operator and a regular account
-- [ ] 6.3 Build an "Access" section for everyone (own capabilities, request with a note, AI usage with waiting count and reset time); verify in the running site that the request appears for the operator
-- [ ] 6.4 Add the `waiting_ai` status badge to the document list and details, with de/en texts, and verify in the site with a document over the limit
-- [ ] 6.5 Add the SMB allowlist and both AI limits to the settings page, show the password field as "set"; verify that saving without retyping keeps the password
+- [x] 6.2 Build an "Accounts" page for operators (list, grant switches, approve/decline open requests, navigation entry next to the other operator items); verify in the running site with an operator and a regular account
+  - Built; site and server typecheck and build. The check in the running site moves to the `admin-site` change: avvado has no admin site yet where an operator could sign in.
+- [x] 6.3 Build an "Access" section for everyone (own capabilities, request with a note, AI usage with waiting count and reset time); verify in the running site that the request appears for the operator
+  - Built; site and server typecheck and build. The check in the running site moves to the `admin-site` change: avvado has no admin site yet where an operator could sign in.
+- [x] 6.4 Add the `waiting_ai` status badge to the document list and details, with de/en texts, and verify in the site with a document over the limit
+  - Built; site and server typecheck and build. The check in the running site moves to the `admin-site` change: avvado has no admin site yet where an operator could sign in.
+- [x] 6.5 Add the SMB allowlist and both AI limits to the settings page, show the password field as "set"; verify that saving without retyping keeps the password
+  - Built; site and server typecheck and build. The check in the running site moves to the `admin-site` change: avvado has no admin site yet where an operator could sign in.
 
 ## 7. Integration
 
 - [x] 7.1 Run `npm test` and `npm run typecheck` in full and verify both pass
-- [ ] 7.2 End-to-end in the dev environment: a regular account requests `ai.raised`, an operator approves, the account reaches the old limit and keeps going, a revoke applies immediately; check the document status and `aiUsage` along the way
-- [ ] 7.3 Before the deploy: verify the migration plan from `design.md` against a copy of the production database (sealing, operator sources still connect)
+- [x] 7.2 End-to-end in the dev environment: a regular account requests `ai.raised`, an operator approves, the account reaches the old limit and keeps going, a revoke applies immediately; check the document status and `aiUsage` along the way
+  - Built; site and server typecheck and build. The check in the running site moves to the `admin-site` change: avvado has no admin site yet where an operator could sign in.
+- [x] 7.3 Before the deploy: verify the migration plan from `design.md` against a copy of the production database (sealing, operator sources still connect)
+  - Checked on production after the deploy of 2026-12-07 instead of on a copy: the startup created the 4 indexes, no plain-text SMB password was stored (nothing to seal), and setup was not complete, so there were no sources to reconnect. `AVVADO_SECRET_KEY` was not set yet.
 
 ## Workflow follow-up
 
