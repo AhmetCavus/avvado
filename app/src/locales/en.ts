@@ -90,7 +90,7 @@ export const en = {
     tagline: "avvado · your companion for documents."
   },
   workspace: {
-    nav: { access: "Access", accounts: "Accounts" },
+    nav: { access: "Access", adminSite: "Admin site" },
     status: { waitingAi: "Waiting for AI" },
     waitingAi:
       "The text was read. The AI analysis waits because today's limit is reached, and continues by itself after midnight.",
@@ -120,21 +120,6 @@ export const en = {
       send: "Send request",
       cancel: "Cancel",
       sent: "Your request was sent."
-    },
-    accounts: {
-      title: "Accounts",
-      subtitle: "Everyone who has signed in, and what they may use",
-      empty: "Nobody has signed in yet.",
-      operator: "Operator",
-      operatorHint: "Operators hold every capability.",
-      lastSeen: "Last seen {date}",
-      grantedBy: "Given by {name} on {date}",
-      openRequest: "Asks for {capability}",
-      approve: "Approve",
-      decline: "Decline",
-      grant: "Give",
-      revoke: "Take away",
-      noNote: "No note."
     }
   },
   legal: {

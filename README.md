@@ -7,6 +7,7 @@ called Yappado before.
 | Part         | Folder        | Container           |
 | ------------ | ------------- | ------------------- |
 | Web site     | `app/`        | `avvado-web`        |
+| Admin site   | `admin/`      | `avvado-admin`      |
 | API (Yappio) | `server/`     | `avvado-api`        |
 | PDF text     | `ocr-bridge/` | `avvado-ocr-bridge` |
 | Database     |               | `avvado-mongo`      |
@@ -22,8 +23,22 @@ A new model with an `ownerId` belongs in `server/app/platform/owned.ts`; a test 
 Limits per account: 10 MB per PDF, 100 documents, 20 uploads a day
 (`server/app/features/documents/document.routes.ts`).
 
-The roles `admin` and `root` also get folder sources, the processing queue and the settings, because
-these reach the server's own files. A folder's documents go to the archive of whoever set it up.
+## Admin site
+
+Operators run the installation on their own site, [avvado-admin.yappai.de](https://avvado-admin.yappai.de): setup,
+folder sources, the processing queue, the settings, and the accounts with their grants and requests. These reach the
+server's own files, so only the roles `admin` and `root` for avvado can sign in there; yappio-auth refuses everyone
+else with its `avvado-admin` client. A folder's documents go to the archive of whoever set it up. On the main site,
+operators see a link to it.
+
+Every account starts with the role `user`. Root gives an account the role `admin` for avvado on
+[auth.yappai.de/administration](https://auth.yappai.de/administration) (root only, with a second factor, signed in
+within the last 15 minutes); the account then signs in again.
+
+The admin site is its own workspace, `admin/`, with its own copy of the theme, shell, session and API client; it
+shares only `@avvado/shared` with the main site. Neither site may import the other, and the main site's built code
+must not contain an operator page: `npm test` checks both (`npm run check:sites`). Copy `admin/.env.example` to
+`admin/.env` for development.
 
 ## SMB passwords
 
@@ -49,18 +64,22 @@ use an agent without access to private data.
 ```bash
 npm install
 npm run dev        # site on http://localhost:5186, API on http://localhost:8080
+npm run dev:admin  # admin site on http://localhost:5187
 npm test
 npm run typecheck
 ```
 
-Copy `.env.example` to `server/.env` and `app/.env.example` to `app/.env` first. Both `.env` files stay out
+Copy `.env copy.example` to `server/.env` and `app/.env.example` to `app/.env` first. Both `.env` files stay out
 of git.
 
-Signing in locally needs a local yappio-auth that knows `http://localhost:5186/auth/callback`. Set
+Signing in locally needs a local yappio-auth that knows `http://localhost:5186/auth/callback` (and
+`http://localhost:5187/auth/callback` for the admin site). Set
 `VITE_AUTH_ISSUER` for the site and `AUTH_ISSUER` for the API to its address.
 
 ## Release
 
 1. Deploy yappio-auth with avvado in its `clients.ts` and `themes/avvado`.
-2. Route `avvado.yappai.de` and `avvado-api.yappai.de` (`docker/traefik.yml`).
-3. `docker compose --env-file server/.env -f docker/docker-compose.yml up -d --build`
+2. Route `avvado.yappai.de`, `avvado-admin.yappai.de` and `avvado-api.yappai.de`: copy `docker/traefik.yml` to
+   `infra/traefik/dynamic/avvado.yml`.
+3. `docker compose --env-file server/.env -f docker/docker-compose.yml up -d --build` (the services `web` and `admin`
+   are the two sites, from `docker/web.Dockerfile` and `docker/admin.Dockerfile`).

@@ -49,7 +49,7 @@ export function SetupGuard({ children }: { children: ReactNode }) {
   }
 
   if (state.setupCompleted && location.pathname === "/setup") {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to="/" replace />;
   }
 
   return <>{children}</>;

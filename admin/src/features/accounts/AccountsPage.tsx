@@ -18,7 +18,7 @@ import { EmptyState } from "@/design-system/components/EmptyState";
 import { fill } from "@/lib/fill";
 import { usePreferences } from "@/lib/preferences";
 import { useLoaded } from "@/lib/useLoaded";
-import { fetchAccounts, grantCapability, resolveRequest, revokeCapability } from "./accessApi";
+import { fetchAccounts, grantCapability, resolveRequest, revokeCapability } from "./accountsApi";
 
 /** For operators: everyone who signed in, their grants, and open requests to approve or decline. */
 export function AccountsPage() {
