@@ -41,6 +41,11 @@ export class DocumentIngestionProcessor {
   /** With `jobId`, continues that job record (a run again) instead of creating a new one. */
   async process(document: Document, source?: DocumentSource, options: { jobId?: string } = {}): Promise<void> {
     const { ownerId, id: documentId, originalFilename: fileName, sourcePath: filePath } = document;
+    // Deleted while it waited in the queue: deleting removed its jobs too, and none is made again.
+    if (!(await documentService.exists(ownerId, documentId))) {
+      logger.info(`Document ${documentId} was deleted before it was read; skipped`);
+      return;
+    }
     const started = {
       status: "running" as const,
       sourceId: source?.id,

@@ -137,11 +137,32 @@ export const documentService = {
     if (!(await this.fileAvailable(ownerId, document))) {
       throw new HttpError(409, "The file is no longer available.");
     }
-    if (await processingJobModel.model.exists({ ownerId, documentId, status: { $in: ACTIVE } })) {
+    const now = new Date().toISOString();
+    // The claim is one update on the document, so of two requests for one document only one gets past it, whichever
+    // of its jobs they name. A document being read already has the status "processing".
+    const claimed = await documentModel.model
+      .findOneAndUpdate({ _id: documentId, ownerId, status: { $ne: "processing" } }, { $set: { status: "processing", updatedAt: now } })
+      .lean();
+    if (!claimed) {
       throw new HttpError(409, "This document is already being read.");
     }
+    const release = () =>
+      documentModel.model.updateOne({ _id: documentId, ownerId }, { $set: { status: (claimed as Document).status, updatedAt: now } });
+    try {
+      // The waiting worker reads documents without setting "processing"; its job shows that it is busy.
+      if (await processingJobModel.model.exists({ ownerId, documentId, status: { $in: ACTIVE } })) {
+        throw new HttpError(409, "This document is already being read.");
+      }
+      return await this.startReading(ownerId, document, jobId, now);
+    } catch (error) {
+      await release();
+      throw error;
+    }
+  },
 
-    const now = new Date().toISOString();
+  /** Puts a claimed document in the queue under `jobId`, its latest job, or a new one. */
+  async startReading(ownerId: string, document: Document, jobId: string | undefined, now: string): Promise<ProcessingJob> {
+    const documentId = document.id;
     const latest = jobId
       ? null
       : await processingJobModel.model.findOne({ ownerId, documentId }).sort({ createdAt: -1 }).lean();
@@ -183,7 +204,6 @@ export const documentService = {
       ? ((toApiEntity(await documentSourceModel.model.findOne({ _id: job.sourceId, ownerId }).lean()) as DocumentSource | null) ??
         undefined)
       : undefined;
-    await this.update(ownerId, documentId, { status: "processing" });
     const reader = await processor();
     void enqueueProcessing("Reading a document again", () => reader.process(document, source, { jobId: job.id }));
     return job;

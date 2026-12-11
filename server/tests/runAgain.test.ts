@@ -257,3 +257,42 @@ describe("whether a job's document still exists", () => {
     assert.equal((await processingService.getDetail(OWNER, goneJob.id))?.documentExists, false);
   });
 });
+
+describe("review findings", () => {
+  beforeEach(() => setReanalysisProcessor(processor()));
+
+  test("two requests on different finished jobs of one document read it only once", async () => {
+    const document = await upload();
+    await processor().process(document);
+    // A second finished job for the same document, as the waiting worker leaves one.
+    const second = await jobs.create({ ownerId: OWNER, documentId: document.id, type: "ai_analysis", status: "completed", logs: ["done"], createdAt: "y", updatedAt: "y" });
+    const { instance, open } = gated();
+    setReanalysisProcessor(instance);
+
+    const results = await Promise.all([runAgain(OWNER, String(jobs.docs[0]!._id)), runAgain(OWNER, String(second._id))]);
+    open();
+    await drain();
+
+    assert.deepEqual(results.map((result) => result.status).sort(), [202, 409]);
+    assert.equal(agentCalls, 2, "the first read plus exactly one run again");
+  });
+
+  test("a document deleted while its run again waits in the queue gets no new job", async () => {
+    const document = await upload();
+    await processor().process(document);
+    const jobId = String(jobs.docs[0]!._id);
+    // Something else is being read first, so the run again waits in the queue.
+    let release = () => {};
+    const blocker = new Promise<void>((resolve) => (release = resolve));
+    void enqueueProcessing("blocker", () => blocker);
+
+    assert.equal((await runAgain(OWNER, jobId)).status, 202);
+    const { documentService } = await import("../app/features/documents/document.service");
+    await documentService.remove(OWNER, document.id);
+    release();
+    await drain();
+
+    assert.equal(jobs.docs.length, 0, "no job was created for the deleted document");
+    assert.equal(agentCalls, 1, "the deleted document was not read again");
+  });
+});
