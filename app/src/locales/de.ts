@@ -91,7 +91,7 @@ export const de: Copy = {
     tagline: "avvado · dein Begleiter für Dokumente."
   },
   workspace: {
-    nav: { access: "Zugang", accounts: "Konten" },
+    nav: { access: "Zugang", adminSite: "Admin-Bereich" },
     status: { waitingAi: "Wartet auf KI" },
     waitingAi:
       "Der Text wurde gelesen. Die KI-Analyse wartet, weil das heutige Limit erreicht ist, und geht nach Mitternacht von selbst weiter.",
@@ -121,21 +121,6 @@ export const de: Copy = {
       send: "Anfrage senden",
       cancel: "Abbrechen",
       sent: "Deine Anfrage wurde gesendet."
-    },
-    accounts: {
-      title: "Konten",
-      subtitle: "Alle, die sich angemeldet haben, und was sie nutzen dürfen",
-      empty: "Bisher hat sich niemand angemeldet.",
-      operator: "Betreiber",
-      operatorHint: "Betreiber haben jede Berechtigung.",
-      lastSeen: "Zuletzt gesehen am {date}",
-      grantedBy: "Vergeben von {name} am {date}",
-      openRequest: "Fragt nach {capability}",
-      approve: "Zustimmen",
-      decline: "Ablehnen",
-      grant: "Vergeben",
-      revoke: "Entziehen",
-      noNote: "Keine Notiz."
     }
   },
   legal: {

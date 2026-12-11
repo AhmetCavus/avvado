@@ -1,13 +1,7 @@
 import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
-import ChecklistOutlined from "@mui/icons-material/ChecklistOutlined";
-import DescriptionOutlined from "@mui/icons-material/DescriptionOutlined";
-import FolderOutlined from "@mui/icons-material/FolderOutlined";
-import GridViewOutlined from "@mui/icons-material/GridViewOutlined";
-import KeyOutlined from "@mui/icons-material/KeyOutlined";
-import PeopleOutlined from "@mui/icons-material/PeopleOutlined";
-import SettingsOutlined from "@mui/icons-material/SettingsOutlined";
-import TimelineOutlined from "@mui/icons-material/TimelineOutlined";
+import type SvgIcon from "@mui/material/SvgIcon";
+import OpenInNewOutlined from "@mui/icons-material/OpenInNewOutlined";
 import { accountUrl } from "@/auth/auth";
 import { useSession } from "@/auth/SessionContext";
 import { Wordmark } from "@/components/AvocadoMark";
@@ -15,47 +9,40 @@ import { LocaleSelect, ThemeButton } from "@/components/Controls";
 import { SiteFooter } from "@/components/SiteFooter";
 import { usePreferences } from "@/lib/preferences";
 
-const items = [
-  { label: "Dashboard", path: "/dashboard", Icon: GridViewOutlined },
-  { label: "Documents", path: "/documents", Icon: DescriptionOutlined },
-  { label: "Tasks", path: "/todos", Icon: ChecklistOutlined }
-];
+/** A page of this site (`path`) or the other site (`href`, opens as a normal link). */
+export type NavItem = { label: string; Icon: typeof SvgIcon } & ({ path: string } | { href: string });
 
-const operatorItems = [
-  { label: "Sources", path: "/sources", Icon: FolderOutlined },
-  { label: "Processing", path: "/processing", Icon: TimelineOutlined },
-  { label: "Settings", path: "/settings", Icon: SettingsOutlined }
-];
-
-/** The signed-in workspace, laid out like its sister apps. */
-export function AvvadoShell({ children }: { children: ReactNode }) {
+/** The signed-in workspace, laid out like its sister apps. Each site brings its own navigation. */
+export function AvvadoShell({ items, home = "/", children }: { items: NavItem[]; home?: string; children: ReactNode }) {
   const { pathname } = useLocation();
   const { copy } = usePreferences();
-  const { account, signOut } = useSession();
-  const nav = copy.workspace.nav;
-  const visible = [
-    ...items,
-    { label: nav.access, path: "/access", Icon: KeyOutlined },
-    ...(account?.isOperator ? [...operatorItems, { label: nav.accounts, path: "/accounts", Icon: PeopleOutlined }] : [])
-  ];
+  const { signOut } = useSession();
   return (
     <div className="workspace">
       <aside className="sidebar">
-        <Link to="/" className="home-link">
+        <Link to={home} className="home-link">
           <Wordmark />
         </Link>
         <nav>
           <ul className="nav-list">
-            {visible.map(({ label, path, Icon }) => (
-              <li key={path}>
-                <Link
-                  to={path}
-                  className={pathname.startsWith(path) ? "active" : ""}
-                  aria-current={pathname === path ? "page" : undefined}
-                >
-                  <Icon sx={{ fontSize: 18 }} />
-                  {label}
-                </Link>
+            {items.map((item) => (
+              <li key={"path" in item ? item.path : item.href}>
+                {"path" in item ? (
+                  <Link
+                    to={item.path}
+                    className={pathname.startsWith(item.path) ? "active" : ""}
+                    aria-current={pathname === item.path ? "page" : undefined}
+                  >
+                    <item.Icon sx={{ fontSize: 18 }} />
+                    {item.label}
+                  </Link>
+                ) : (
+                  <a href={item.href}>
+                    <item.Icon sx={{ fontSize: 18 }} />
+                    {item.label}
+                    <OpenInNewOutlined sx={{ fontSize: 14, ml: "auto" }} aria-hidden />
+                  </a>
+                )}
               </li>
             ))}
           </ul>
