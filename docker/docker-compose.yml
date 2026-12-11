@@ -55,7 +55,8 @@ services:
       # Access tokens come from yappio-auth, for this API's public address.
       AUTH_ISSUER: ${AUTH_ISSUER:-https://auth.yappai.de}
       AVVADO_API_URL: ${AVVADO_API_URL:-https://avvado-api.yappai.de}
-      ALLOWED_ORIGINS: ${AVVADO_WEB_URL:-https://avvado.yappai.de}
+      # The main site and the admin site.
+      ALLOWED_ORIGINS: ${AVVADO_WEB_URL:-https://avvado.yappai.de},${AVVADO_ADMIN_URL:-https://avvado-admin.yappai.de}
     depends_on:
       mongo:
         condition: service_healthy
@@ -90,6 +91,7 @@ services:
       args:
         VITE_API_URL: ${AVVADO_API_URL:-https://avvado-api.yappai.de}
         VITE_AUTH_ISSUER: ${AUTH_ISSUER:-https://auth.yappai.de}
+        VITE_ADMIN_URL: ${AVVADO_ADMIN_URL:-https://avvado-admin.yappai.de}
         VITE_LEGAL_NAME: ${VITE_LEGAL_NAME:-}
         VITE_LEGAL_ADDRESS: ${VITE_LEGAL_ADDRESS:-}
         VITE_LEGAL_EMAIL: ${VITE_LEGAL_EMAIL:-}
@@ -97,11 +99,27 @@ services:
     expose: ["80"]
     networks: [dev-proxy]
     security_opt: [no-new-privileges:true]
-    healthcheck:
+    healthcheck: &site-health
       test: [CMD, wget, -q, --spider, http://127.0.0.1/health]
       interval: 15s
       timeout: 5s
       retries: 3
+
+  # The admin site for operators (admin/); it signs in with yappio-auth's avvado-admin client.
+  admin:
+    container_name: avvado-admin
+    build:
+      context: ..
+      dockerfile: docker/admin.Dockerfile
+      args:
+        VITE_API_URL: ${AVVADO_API_URL:-https://avvado-api.yappai.de}
+        VITE_AUTH_ISSUER: ${AUTH_ISSUER:-https://auth.yappai.de}
+        VITE_WEB_URL: ${AVVADO_WEB_URL:-https://avvado.yappai.de}
+    restart: unless-stopped
+    expose: ["80"]
+    networks: [dev-proxy]
+    security_opt: [no-new-privileges:true]
+    healthcheck: *site-health
 
   ocr-bridge:
     container_name: avvado-ocr-bridge

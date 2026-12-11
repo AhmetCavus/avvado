@@ -2,7 +2,7 @@
 
 ## Context
 
-- The site is one Vite workspace, `app/`, with one entry (`index.html` → `src/main.tsx`). `App.tsx` adds the operator
+- Before this change, the site is one Vite workspace, `app/`, with one entry (`index.html` → `src/main.tsx`). `App.tsx` adds the operator
   routes (`/setup`, `/processing`, `/processing/:id`, `/sources`, `/settings`, `/accounts`) only when
   `account.isOperator`; `AvvadoShell` adds their navigation items the same way. Everything else is shared by every
   page: the design system, `PreferencesProvider` (theme, language, copy), the session and the API client.
@@ -36,55 +36,52 @@
 
 ## Decisions
 
-### 1. One workspace, two entries, two builds
+### 1. A workspace of its own: `admin/`
 
-`app/` gets a second entry, `admin.html` → `src/admin/main.tsx`. `npm run build -w app` runs two Vite builds: the main
-site from `index.html` into `dist/web`, and with `--mode admin` from `admin.html` into `dist/admin`. Each build has a
-single entry, so each bundle contains only what its entry imports. The dev server serves the main site on port 5186;
-`npm run dev:admin -w app` serves the admin site on 5187.
+The admin site is a fifth workspace, `admin/` (`@avvado/admin`), next to `app/`, `server/` and `shared/`, with its own
+`index.html`, Vite config (dev server on port 5187, `npm run dev:admin`), `package.json` and `tsconfig.json`. `app/` is
+the main site only. The two sites share nothing but `@avvado/shared` (types) and the API.
 
-Alternatives: a separate `admin/` workspace like llmon's would need the design system, session, API client and copy
-either copied or imported across workspaces; that suits llmon's small panel, not avvado's operator pages. One
-multi-page build (both HTML files as inputs of one build) would share chunks between the sites and put both sites'
-files in each container.
+Alternatives: one `app/` workspace with two entries and two builds would avoid copies, but keeps operator and main-site
+code in one folder, and every change risks mixing them. Moving the common React code into `shared/` would put React
+into a package the server also uses; a sixth `ui/` workspace would add a folder for a few hundred lines.
 
-### 2. Operator pages move under `src/admin/`
+### 2. Operator pages move to `admin/`, the common code is copied
 
-`src/admin/` holds the admin entry, its `AdminApp` routes, its shell navigation and the no-permission page. The
-operator features move into it: `features/settings`, `features/onboarding` (setup and `SetupGuard`),
-`features/document-sources`, `features/processing`, and `AccountsPage` with its API calls from `features/access`.
-`features/access/AccessPage` and everything else stay where they are, shared or main-site only.
+The operator features move into `admin/src/features/`: `settings`, `onboarding` (setup and `SetupGuard`),
+`document-sources`, `processing`, and `accounts` (`AccountsPage` with the admin calls from `features/access/accessApi`).
+`app/src/features/access/AccessPage` and everything else stay in `app/`.
 
-The rule "the main site never imports `src/admin/`" is checked, not only intended: a script (`check:bundles`) builds
-both sites and fails if `dist/web` contains strings unique to operator pages (for example "Allowed SMB hosts") or if
-any file outside `src/admin/` imports from `@/admin`. It runs in `npm test` for the app.
+The admin site gets its own copy of only what it uses, like llmon's admin: the theme and styles, the shell, page and
+badge components, the language and theme preferences, the API client, sign-in and session, and its own `en.ts`/`de.ts`
+with only its texts. The legal pages stay on the main site; the admin footer links to them there.
 
-Alternative: keep the folders and only switch routes per build. That works for tree-shaking, but nothing would
-show when a shared file starts importing an operator page.
+The separation is checked, not only intended: `scripts/check-sites.mjs` (`npm run check:sites`, part of the root
+`npm test`) fails if a file of one site imports the other site's folder or package, and builds both sites to fail if
+the main site's built code contains strings unique to operator pages (for example "Allowed SMB hosts"), or the admin
+site's lacks them (so the markers stay current).
 
-### 3. The site's identity comes from the build
+### 3. Sign-in per site
 
-`auth.ts` takes the client id from `import.meta.env.VITE_AUTH_CLIENT_ID` (`avvado-web` by default, `avvado-admin` in
-`.env.admin`), and the session's sessionStorage flags are keyed per client id, so the two sites on two origins never
-read each other's flags (they could not anyway, but the code stays honest when both run on `localhost`).
+Each site has its client id in its own `auth.ts`: `avvado-web` in `app/`, `avvado-admin` in `admin/`. The admin
+site's own `SessionContext`:
+- restores the session on every path except `/no-permission`, once per tab (`avvado-admin.signedOut`);
+- on `handleRedirect` returning `{ status: "error", error: "access_denied" }`, remembers the refusal in
+  `sessionStorage` (`avvado-admin.refused`) and shows `/no-permission`. A reload shows that page again instead of
+  going back to yappio-auth (spec: "Refused account is not retried in a loop"). The page links to the main site,
+  offers "Try again" (clears the flag and calls `signIn`, for after root has given the role), and links to the
+  account page on yappio-auth for signing out to use another account. yappio-client's `signIn` has no `prompt`
+  option, so the admin site cannot force the login form itself;
+- without a session, sends the person to yappio-auth once; a failed sign-in shows a page with "Sign in".
 
-`SessionProvider` takes its differences as props instead of growing a second copy:
-- `publicPaths`: the main site keeps its landing, login, signup and legal pages; the admin site has only
-  `/no-permission`, so it restores the session on every other path.
-- `onRefused`: called when `handleRedirect` returns `{ status: "error", error: "access_denied" }`. The admin site
-  remembers the refusal in `sessionStorage` (`<client id>.refused`) and shows `/no-permission`. A reload shows that
-  page again instead of going back to yappio-auth (spec: "Refused account is not retried in a loop"). The page links
-  to the main site, offers "Try again" (clears the flag and calls `signIn`, for after root has given the role), and
-  links to the account page on yappio-auth for signing out to use another account. yappio-client's `signIn` has no
-  `prompt` option, so the admin site cannot force the login form itself.
+The main site's session stays as it was.
 
 ### 4. A 403 on the admin site ends the session
 
-`requestJson` raises a typed `ForbiddenError` on 403 instead of a generic error. The admin site's `SessionProvider`
-listens for it (an `onForbidden` prop): it signs out locally and navigates to `/no-permission`. Every route the
-admin site calls is an operator route, where 403 means "not an operator" (the role check in `requireOperator()` and
-`operatorsOnly`). On the main site a 403 keeps today's behavior: the page shows the message (for example a refused
-capability).
+The admin site's `requestJson` raises a typed `ForbiddenError` on 403 and tells its `SessionContext`, which forgets
+the account, remembers the refusal and shows `/no-permission`. Every route the admin site calls is an operator route,
+where 403 means "not an operator" (the role check in `requireOperator()` and `operatorsOnly`). The main site's client
+is unchanged: a 403 shows its message on the page (for example a refused capability).
 
 Alternative: check the role of `GET /api/account` on every navigation. That costs a request per page and still
 misses a demotion between two navigations, which the 403 catches.
@@ -96,21 +93,23 @@ The main site's shell shows an "Admin site" item with an external-link icon for 
 paths need no redirect of their own: the main site's catch-all route already sends unknown paths to the dashboard.
 The admin site's shell links back to the main site.
 
-### 6. Docker: named stages for both sites
+### 6. Docker: an image per site
 
-`web.Dockerfile` keeps one builder, which builds both sites, and gets two named nginx stages, `web` and `admin`, each
-copying its own `dist` folder. Both use the existing `nginx.conf` template: the CSP's `connect-src` already allows the
-API and yappio-auth, and the SPA fallback works the same. The admin stage adds `X-Robots-Tag: noindex`. The compose
-service `web` gets `target: web`; a new service `admin` (`avvado-admin`) gets `target: admin`, the same build
-arguments plus `VITE_AUTH_CLIENT_ID=avvado-admin`, the same health check and the `dev-proxy` network.
+`docker/web.Dockerfile` keeps building the main site (`app/`) and gets the build argument `VITE_ADMIN_URL`; a new
+`docker/admin.Dockerfile` builds `admin/` with `VITE_WEB_URL`. Both images use the existing `nginx.conf` template: the
+CSP's `connect-src` already allows the API and yappio-auth, and the SPA fallback works the same. A template variable
+sets `X-Robots-Tag`: `noindex, nofollow` on the admin site. A new compose service `admin` (`avvado-admin`) builds from
+`admin.Dockerfile`, with the same health check and the `dev-proxy` network. Every image's `npm ci` copies all
+workspaces' `package.json`, `admin/` included.
 
 `ALLOWED_ORIGINS` becomes `${AVVADO_WEB_URL:-https://avvado.yappai.de},${AVVADO_ADMIN_URL:-https://avvado-admin.yappai.de}`;
 the server's development default adds `http://localhost:5187`.
 
 ### 7. Copy
 
-New texts (admin navigation, "Admin site", the no-permission page) go into the existing `en.ts` and `de.ts` under
-`workspace`, German with "du", like the access texts. The moved pages keep their texts.
+The main site gets "Admin site" in its navigation texts and loses the accounts texts. The admin site's `en.ts`/`de.ts`
+hold its navigation, sign-in, the no-permission page, the capabilities and the accounts texts, German with "du", like
+the access texts. The moved pages keep their texts.
 
 ## Risks / Trade-offs
 
@@ -119,11 +118,13 @@ New texts (admin navigation, "Admin site", the no-permission page) go into the e
   its operator pages.
 - [The new hostname needs a route in the `infra` repository and must be covered by the tunnel for `*.yappai.de`] →
   Deploy and check the admin site (step 4 below) before the main site changes, so operators never have neither.
-- [A shared file starts importing an operator page and the main bundle grows it again] → `check:bundles` fails.
+- [A main-site file starts importing an operator page, or the sites import each other] → `check:sites` fails.
+- [The copied theme, styles and shell drift apart] → Accepted for the separation; a change to the look is made in both
+  sites. The copies are small and named the same in both.
 - [A 403 on the admin site that is not about the role would sign the operator out] → Every admin-site route is an
   operator route whose only 403 is the role check; a new route with another 403 must not be added there without
   changing decision 4.
-- [Two builds take longer in the image build] → Acceptable: both are small Vite builds sharing one `npm ci`.
+- [Two images build separately] → Acceptable: both are small Vite builds.
 
 ## Migration Plan
 

@@ -1,9 +1,14 @@
+# Mirrors infra/traefik/dynamic/avvado.yml, which Traefik reads; copy this file there to change the live routes.
 http:
   routers:
     avvado-web:
       rule: "Host(`avvado.yappai.de`)"
       entryPoints: [web]
       service: avvado-web
+    avvado-admin:
+      rule: "Host(`avvado-admin.yappai.de`)"
+      entryPoints: [web]
+      service: avvado-admin
     avvado-api:
       rule: "Host(`avvado-api.yappai.de`)"
       entryPoints: [web]
@@ -13,6 +18,10 @@ http:
       loadBalancer:
         servers:
           - url: http://avvado-web:80
+    avvado-admin:
+      loadBalancer:
+        servers:
+          - url: http://avvado-admin:80
     avvado-api:
       loadBalancer:
         servers:

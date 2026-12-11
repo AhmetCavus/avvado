@@ -38,7 +38,11 @@ export const env = {
   // yappio-auth issues the access tokens; this API accepts those for its own public address.
   AUTH_ISSUER: process.env.AUTH_ISSUER || "https://auth.yappai.de",
   AVVADO_API_URL: (process.env.AVVADO_API_URL || "https://avvado-api.yappai.de").replace(/\/$/, ""),
-  ALLOWED_ORIGINS: (process.env.ALLOWED_ORIGINS || "https://avvado.yappai.de,http://localhost:5186")
+  // The main site and the admin site, live and in development.
+  ALLOWED_ORIGINS: (
+    process.env.ALLOWED_ORIGINS ||
+    "https://avvado.yappai.de,https://avvado-admin.yappai.de,http://localhost:5186,http://localhost:5187"
+  )
     .split(",")
     .map((origin) => origin.trim().replace(/\/$/, ""))
     .filter(Boolean),

@@ -40,10 +40,10 @@ which site; their requirements stay as they are.
 
 ## Impact
 
-- **Site (`app/`)**: a second entry point and build for the admin site; the operator feature folders move under
-  it; the main site's routes and navigation lose the operator pages and gain the admin-site link; the session takes
-  its yappio-auth client id per site.
-- **Build and deploy (`docker/`)**: `web.Dockerfile` builds both sites with an nginx stage each; a new `admin` service
+- **Admin site (`admin/`, new workspace)**: the operator pages move here from `app/`, with the admin site's own copy
+  of the theme, shell, session and API client; it shares only `@avvado/shared` with the main site.
+- **Main site (`app/`)**: loses the operator pages, their routes and navigation, and gains the admin-site link.
+- **Build and deploy (`docker/`)**: a new `admin.Dockerfile` next to `web.Dockerfile`; a new `admin` service
   in `docker-compose.yml`; `docker/traefik.yml`, and the live route in the separate `infra` repository
   (`infra/traefik/dynamic/avvado.yml`); `ALLOWED_ORIGINS` gains `https://avvado-admin.yappai.de`.
 - **Server**: configuration only (allowed origins). Routes, controllers and checks are unchanged.

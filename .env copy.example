@@ -18,7 +18,9 @@ AVVADO_OCR_PORT=8090
 # AVVADO_API_URL, which is avvado's resource in yappio-auth's client registry.
 AUTH_ISSUER=https://auth.yappai.de
 AVVADO_API_URL=https://avvado-api.yappai.de
+# The two sites; the API accepts browser requests from both.
 AVVADO_WEB_URL=https://avvado.yappai.de
+AVVADO_ADMIN_URL=https://avvado-admin.yappai.de
 
 # The agent connection in Yappai Host that reads documents.
 AVVADO_AGENT=reader
