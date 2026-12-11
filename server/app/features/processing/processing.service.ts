@@ -1,7 +1,10 @@
+import documentModel from "../../models/document.model";
 import processingJobModel, { ProcessingJobRecord } from "../../models/processingJob.model";
 import { ProcessingJob, ProcessingJobCreateInput, ProcessingJobDetailResponse, ProcessingJobListQuery, ProcessingListResponse } from "@avvado/shared";
 import { toApiEntity } from "../../utils/toApiEntity";
 import { documentAnalysisService } from "../document-analyses/documentAnalysis.service";
+import { documentService } from "../documents/document.service";
+import { HttpError } from "../../platform/http";
 
 export const processingService = {
   async list(ownerId: string, query: ProcessingJobListQuery = {}): Promise<ProcessingListResponse> {
@@ -18,11 +21,14 @@ export const processingService = {
       cursor.limit(query.limit);
     }
 
-    const items = await cursor.lean();
+    const items = (await cursor.lean()).map((item: ProcessingJobRecord) => toApiEntity(item) as ProcessingJob);
+    const documentIds = [...new Set(items.map((job) => job.documentId).filter((id): id is string => Boolean(id)))];
+    const existing = documentIds.length
+      ? await documentModel.model.find({ ownerId, _id: { $in: documentIds } }).select({ _id: 1 }).lean()
+      : [];
+    const kept = new Set(existing.map((doc) => String((doc as { _id: unknown })._id)));
     return {
-      items: items.map((item: ProcessingJobRecord) =>
-        toApiEntity(item) as ProcessingJob
-      ),
+      items: items.map((job) => ({ ...job, documentExists: Boolean(job.documentId && kept.has(job.documentId)) })),
       total: items.length
     };
   },
@@ -56,9 +62,11 @@ export const processingService = {
       ? await documentAnalysisService.getById(ownerId, job.analysisId)
       : await documentAnalysisService.getByProcessingJobId(ownerId, job.id);
 
+    const documentExists = job.documentId ? await documentService.exists(ownerId, job.documentId) : false;
     return {
       job,
-      analysis
+      analysis,
+      documentExists
     };
   },
 
@@ -74,6 +82,18 @@ export const processingService = {
       return null;
     }
     return toApiEntity(item as ProcessingJobRecord) as ProcessingJob;
+  },
+
+  /** Reads the job's document again under the same job. Null when the job is not the owner's. */
+  async runAgain(ownerId: string, id: string): Promise<ProcessingJob | null> {
+    const job = await this.getById(ownerId, id);
+    if (!job) {
+      return null;
+    }
+    if (!job.documentId) {
+      throw new HttpError(409, "The document was deleted.");
+    }
+    return documentService.reanalyze(ownerId, job.documentId, { jobId: job.id });
   },
 
   async remove(ownerId: string, id: string) {

@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 
 /**
  * A small in-memory stand-in for the part of a Mongoose model avvado's services use, so service tests run
- * without a database. It knows plain equality, `$lt`, `$lte`, `$gt`, `$gte`, `$in`, `$ne` and `$exists` in filters;
+ * without a database. It knows plain equality, `$lt`, `$lte`, `$gt`, `$gte`, `$in`, `$nin`, `$ne` and `$exists` in filters;
  * `$set`, `$setOnInsert`, `$unset` and `$inc` in updates; upsert; unique indexes (duplicate key = code 11000); sort, select, limit.
  */
 type Doc = Record<string, unknown> & { _id: string };
@@ -26,6 +26,8 @@ const matchesValue = (actual: unknown, expected: unknown): boolean => {
             return actual !== undefined && (actual as number) >= (value as number);
           case "$in":
             return (value as unknown[]).some((entry) => String(entry) === String(actual));
+          case "$nin":
+            return !(value as unknown[]).some((entry) => String(entry) === String(actual));
           case "$ne":
             return String(actual) !== String(value);
           case "$exists":

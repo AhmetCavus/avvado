@@ -18,6 +18,17 @@ export const clientRoutes: typeof ApiRoutes = {
   setup: "/api/setup"
 };
 
+/** An answer other than success: the server's message, and its HTTP status (404 when the thing is gone). */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
 async function send(path: string, init: RequestInit | undefined, forceRefresh: boolean): Promise<Response> {
   const token = await auth.getAccessToken({ forceRefresh });
   return fetch(`${apiBase}${path}`, {
@@ -34,7 +45,7 @@ export async function request(path: string, init?: RequestInit): Promise<Respons
   }
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as { message?: string } | null;
-    throw new Error(body?.message ?? `The request failed (${response.status}).`);
+    throw new ApiError(response.status, body?.message ?? `The request failed (${response.status}).`);
   }
   return response;
 }

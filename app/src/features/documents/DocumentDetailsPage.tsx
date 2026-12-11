@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Alert, Button, Card, CardContent, Chip, CircularProgress, Stack, Typography } from "@mui/material";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
 import { AvvadoPage } from "@/design-system/components/AvvadoPage";
 import { TodoList } from "@/features/todos/TodoList";
 import { useLoaded } from "@/lib/useLoaded";
@@ -13,7 +13,7 @@ export function DocumentDetailsPage() {
   const navigate = useNavigate();
   const [actionError, setActionError] = useState("");
   const { copy } = usePreferences();
-  const { data, error, reload } = useLoaded(
+  const { data, error, notFound, reload } = useLoaded(
     () => fetchDocument(id),
     ({ document }) => document.status === "processing"
   );
@@ -22,6 +22,21 @@ export function DocumentDetailsPage() {
     setActionError("");
     action.then(done).catch((failure: Error) => setActionError(failure.message));
   };
+
+  // Deleted elsewhere: say so, instead of an error or the last state that was loaded.
+  if (notFound) {
+    const gone = copy.workspace.documentGone;
+    return (
+      <AvvadoPage title={gone.title}>
+        <Stack spacing={2} alignItems="flex-start">
+          <Alert severity="info">{gone.body}</Alert>
+          <Button component={RouterLink} to="/documents" variant="contained">
+            {gone.back}
+          </Button>
+        </Stack>
+      </AvvadoPage>
+    );
+  }
 
   if (!data) {
     return (
