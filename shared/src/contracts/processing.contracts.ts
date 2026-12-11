@@ -2,8 +2,11 @@ import { OcrStatus, ProcessingJobStatus } from "../constants/statuses";
 import { DocumentAnalysis } from "../models/documentAnalysis.types";
 import { ProcessingJob } from "../models/processingJob.types";
 
+/** `documentExists`: whether the job's document is still in the archive (false once it was deleted). */
+export type ProcessingJobListItem = ProcessingJob & { documentExists: boolean };
+
 export type ProcessingListResponse = {
-  items: ProcessingJob[];
+  items: ProcessingJobListItem[];
   total: number;
 };
 
@@ -37,4 +40,6 @@ export interface ProcessingJobListQuery {
 export interface ProcessingJobDetailResponse {
   job: ProcessingJob;
   analysis?: DocumentAnalysis | null;
+  /** Whether the job's document is still in the archive. */
+  documentExists: boolean;
 }

@@ -38,20 +38,27 @@ export type Extraction = {
 export class DocumentIngestionProcessor {
   private ocr = new OcrBridgeClient();
 
-  async process(document: Document, source?: DocumentSource): Promise<void> {
+  /** With `jobId`, continues that job record (a run again) instead of creating a new one. */
+  async process(document: Document, source?: DocumentSource, options: { jobId?: string } = {}): Promise<void> {
     const { ownerId, id: documentId, originalFilename: fileName, sourcePath: filePath } = document;
-    const job = await processingService.create({
-      ownerId,
-      documentId,
-      type: "ocr_extract",
-      status: "running",
+    const started = {
+      status: "running" as const,
       sourceId: source?.id,
       filePath,
       fileName,
       startedAt: new Date().toISOString(),
-      ocrStatus: "running",
-      logs: ["PDF received"]
-    });
+      ocrStatus: "running" as const
+    };
+    const continued = options.jobId
+      ? await processingService.update(options.jobId, { ...started, logs: ["Run again requested", "PDF received"] })
+      : null;
+    if (options.jobId && !continued) {
+      // The job was removed from the queue meanwhile; the document is still read, under a new job.
+      logger.warn(`Job ${options.jobId} is gone; reading document ${documentId} under a new job`);
+    }
+    const job =
+      continued ??
+      (await processingService.create({ ownerId, documentId, type: "ocr_extract", ...started, logs: ["PDF received"] }));
 
     try {
       const profile = await this.pipelineProfile(source);

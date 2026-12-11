@@ -4,14 +4,37 @@ import type {
   DocumentDetailResponse,
   DocumentListResponse,
   DocumentSource,
-  DocumentTodo
+  DocumentTodo,
+  ProcessingJob
 } from "@avvado/shared";
+import { access, constants } from "node:fs/promises";
 import documentModel from "../../models/document.model";
 import documentAnalysisModel from "../../models/documentAnalysis.model";
 import documentFileModel from "../../models/documentFile.model";
 import documentTodoModel from "../../models/documentTodo.model";
+import documentSourceModel from "../../models/documentSource.model";
 import processingJobModel from "../../models/processingJob.model";
+import { HttpError } from "../../platform/http";
+import { enqueueProcessing } from "../ingestion/processingQueue";
 import { toApiEntity } from "../../utils/toApiEntity";
+
+const ACTIVE = ["pending", "running"];
+
+/** Loaded on first use: the processor itself uses this service. */
+let processorInstance: { process(document: Document, source?: DocumentSource, options?: { jobId?: string }): Promise<void> } | null =
+  null;
+const processor = async () => {
+  if (!processorInstance) {
+    const { DocumentIngestionProcessor } = await import("../ingestion/DocumentIngestionProcessor");
+    processorInstance = new DocumentIngestionProcessor();
+  }
+  return processorInstance;
+};
+
+/** Lets tests read documents without the OCR bridge. */
+export const setReanalysisProcessor = (instance: typeof processorInstance) => {
+  processorInstance = instance;
+};
 
 type NewDocument = { ownerId: string; fileName: string; hasFile?: boolean; filePath?: string; source?: DocumentSource };
 
@@ -85,6 +108,85 @@ export const documentService = {
 
   async update(ownerId: string, id: string, patch: Partial<Document>) {
     await documentModel.model.updateOne({ _id: id, ownerId }, { $set: { ...patch, updatedAt: new Date().toISOString() } });
+  },
+
+  /** Whether the file to read is still there: the stored upload, or the file in its source folder. */
+  async fileAvailable(ownerId: string, document: Pick<Document, "id" | "sourcePath">): Promise<boolean> {
+    if (!document.sourcePath) {
+      return Boolean(await documentFileModel.model.exists({ ownerId, documentId: document.id }));
+    }
+    try {
+      await access(document.sourcePath, constants.R_OK);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+
+  /**
+   * Reads a document again: text extraction, then AI analysis within the daily limit, like a first run. Continues
+   * `jobId`, else the document's latest job, else a new one. Throws 409 when the document is gone, its file is
+   * missing, or it is already queued or being read.
+   */
+  async reanalyze(ownerId: string, documentId: string, { jobId }: { jobId?: string } = {}): Promise<ProcessingJob> {
+    const record = await documentModel.model.findOne({ _id: documentId, ownerId }).lean();
+    if (!record) {
+      throw new HttpError(409, "The document was deleted.");
+    }
+    const document = toApiEntity(record) as Document;
+    if (!(await this.fileAvailable(ownerId, document))) {
+      throw new HttpError(409, "The file is no longer available.");
+    }
+    if (await processingJobModel.model.exists({ ownerId, documentId, status: { $in: ACTIVE } })) {
+      throw new HttpError(409, "This document is already being read.");
+    }
+
+    const now = new Date().toISOString();
+    const latest = jobId
+      ? null
+      : await processingJobModel.model.findOne({ ownerId, documentId }).sort({ createdAt: -1 }).lean();
+    const targetId = jobId ?? (latest ? String((latest as { _id: unknown })._id) : undefined);
+    let job: ProcessingJob;
+    if (targetId) {
+      // Only one request can move the job out of a finished state, so two quick presses read the document once.
+      const reset = await processingJobModel.model
+        .findOneAndUpdate(
+          { _id: targetId, ownerId, status: { $nin: ACTIVE } },
+          {
+            $set: { status: "pending", logs: ["Run again requested"], updatedAt: now },
+            $unset: { warnings: 1, finishedAt: 1, analysisId: 1, errorMessage: 1, startedAt: 1 }
+          },
+          { new: true }
+        )
+        .lean();
+      if (!reset) {
+        throw new HttpError(409, "This document is already being read.");
+      }
+      job = toApiEntity(reset) as ProcessingJob;
+    } else {
+      const created = await processingJobModel.model.create({
+        ownerId,
+        documentId,
+        type: "ocr_extract",
+        status: "pending",
+        fileName: document.originalFilename,
+        filePath: document.sourcePath,
+        detectedAt: now,
+        logs: ["Run again requested"],
+        createdAt: now,
+        updatedAt: now
+      });
+      job = toApiEntity("toObject" in created ? created.toObject() : created) as ProcessingJob;
+    }
+
+    const source = job.sourceId
+      ? ((toApiEntity(await documentSourceModel.model.findOne({ _id: job.sourceId, ownerId }).lean()) as DocumentSource | null) ??
+        undefined)
+      : undefined;
+    await this.update(ownerId, documentId, { status: "processing" });
+    const reader = await processor();
+    void enqueueProcessing("Reading a document again", () => reader.process(document, source, { jobId: job.id }));
+    return job;
   },
 
   exists: async (ownerId: string, id: string) => Boolean(await documentModel.model.exists({ _id: id, ownerId })),
