@@ -75,7 +75,7 @@ export function OnboardingPage() {
           return;
         }
         if (state.setupCompleted) {
-          navigate("/dashboard");
+          navigate("/");
           return;
         }
 
@@ -184,7 +184,7 @@ export function OnboardingPage() {
         enableIngestionAfterSetup: draft.enableIngestionAfterSetup
       };
       await completeSetup(payload);
-      navigate("/dashboard", { replace: true });
+      navigate("/", { replace: true });
     } catch (setupError) {
       setError(setupError instanceof Error ? setupError.message : "Unable to complete setup.");
     } finally {
