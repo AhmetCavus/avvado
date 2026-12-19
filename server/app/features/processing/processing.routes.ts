@@ -9,6 +9,7 @@ export function createProcessingRoutes() {
   router.get("/", controller.list);
   router.get("/:id", controller.detail);
   router.get("/:id/analysis", controller.analysis);
+  router.post("/:id/run-again", controller.runAgain);
   router.delete("/:id", controller.remove);
   router.post("/clear-completed", controller.clearCompleted);
 

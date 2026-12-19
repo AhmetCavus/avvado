@@ -1,12 +1,21 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, Button, CircularProgress, List, ListItem, ListItemText, Stack } from "@mui/material";
-import type { DocumentSource, ProcessingJob } from "@avvado/shared";
-import { Link } from "react-router-dom";
+import type { DocumentSource, ProcessingJob, ProcessingJobListItem } from "@avvado/shared";
+import { Link, useLocation } from "react-router-dom";
 import { EmptyState } from "@/design-system/components/EmptyState";
 import { ProcessingStatusBadge } from "@/design-system/components/ProcessingStatusBadge";
 import { AvvadoPage } from "@/design-system/components/AvvadoPage";
+import { ConfirmDialog } from "@/design-system/components/ConfirmDialog";
 import { fetchDocumentSources } from "@/features/document-sources/documentSourcesApi";
-import { clearCompletedJobs, deleteProcessingJob, fetchProcessingJobs } from "./processingApi";
+import { clearCompletedJobs, deleteDocument, deleteProcessingJob, fetchProcessingJobs } from "./processingApi";
+import { DELETE_DOCUMENT_CONSEQUENCES, jobName } from "./processingCopy";
+
+type Pending =
+  | { kind: "remove"; job: ProcessingJobListItem }
+  | { kind: "delete"; job: ProcessingJobListItem }
+  | { kind: "clear"; count: number };
+
+const isFinished = (job: ProcessingJob) => job.status === "completed" || job.status === "skipped";
 
 const ocrStatusLabel = (job: ProcessingJob) => {
   if (!job.ocrStatus) {
@@ -17,11 +26,14 @@ const ocrStatusLabel = (job: ProcessingJob) => {
 };
 
 export function ProcessingJobsPage() {
-  const [jobs, setJobs] = useState<ProcessingJob[]>([]);
+  const [jobs, setJobs] = useState<ProcessingJobListItem[]>([]);
   const [sources, setSources] = useState<Record<string, DocumentSource>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const location = useLocation();
+  // A deletion on the review page comes back here with its confirmation.
+  const [notice, setNotice] = useState(() => (location.state as { notice?: string } | null)?.notice ?? "");
+  const [pending, setPending] = useState<Pending | null>(null);
 
   const loadData = async () => {
     const [jobResponse, sourceResponse] = await Promise.all([fetchProcessingJobs(), fetchDocumentSources()]);
@@ -57,27 +69,62 @@ export function ProcessingJobsPage() {
     };
   }, []);
 
-  const removeJob = async (id: string) => {
-    setError("");
-    try {
-      await deleteProcessingJob(id);
-      setNotice("Processing job removed.");
-      await loadData();
-    } catch (removeError) {
-      setError(removeError instanceof Error ? removeError.message : "Unable to remove processing job.");
-    }
+  const removeJob = async (job: ProcessingJobListItem) => {
+    await deleteProcessingJob(job.id);
+    setNotice(`${jobName(job)} was removed from the queue. The document stays in the archive.`);
+    await loadData();
+  };
+
+  const removeDocument = async (job: ProcessingJobListItem) => {
+    await deleteDocument(job.documentId!);
+    setNotice(`${jobName(job)} was deleted.`);
+    await loadData();
   };
 
   const clearCompleted = async () => {
-    setError("");
-    try {
-      const result = await clearCompletedJobs();
-      setNotice(`Removed ${result.deleted} completed jobs.`);
-      await loadData();
-    } catch (clearError) {
-      setError(clearError instanceof Error ? clearError.message : "Unable to clear completed jobs.");
-    }
+    const result = await clearCompletedJobs();
+    setNotice(`Removed ${result.deleted} completed jobs from the queue. Their documents stay in the archive.`);
+    await loadData();
   };
+
+  const finishedCount = jobs.filter(isFinished).length;
+
+  const dialog = (() => {
+    if (!pending) {
+      return null;
+    }
+    if (pending.kind === "delete") {
+      return {
+        title: "Delete document?",
+        body: <>This deletes <strong>{jobName(pending.job)}</strong> from the archive.</>,
+        consequences: DELETE_DOCUMENT_CONSEQUENCES,
+        confirmLabel: "Delete document",
+        run: () => removeDocument(pending.job)
+      };
+    }
+    if (pending.kind === "remove") {
+      return {
+        title: "Remove from queue?",
+        body: <>This removes the job for <strong>{jobName(pending.job)}</strong> from the queue.</>,
+        consequences: ["The document, its analysis and its to-dos stay in the archive."],
+        confirmLabel: "Remove from queue",
+        run: () => removeJob(pending.job)
+      };
+    }
+    return {
+      title: "Clear completed jobs?",
+      body: <>This removes {pending.count === 1 ? "1 completed job" : `${pending.count} completed jobs`} from the queue.</>,
+      consequences: ["Their documents, analyses and to-dos stay in the archive."],
+      confirmLabel: "Clear completed",
+      run: clearCompleted
+    };
+  })();
+  // Keeps the text while the dialog fades out after closing.
+  const shown = useRef(dialog);
+  if (dialog) {
+    shown.current = dialog;
+  }
+  const visible = dialog ?? shown.current;
 
   return (
     <AvvadoPage title="Processing queue" subtitle="Review OCR extraction jobs and results">
@@ -86,7 +133,11 @@ export function ProcessingJobsPage() {
           <Button variant="outlined" onClick={loadData} disabled={loading}>
             Refresh
           </Button>
-          <Button variant="contained" onClick={clearCompleted} disabled={loading}>
+          <Button
+            variant="contained"
+            onClick={() => setPending({ kind: "clear", count: finishedCount })}
+            disabled={loading || finishedCount === 0}
+          >
             Clear completed
           </Button>
         </Stack>
@@ -110,9 +161,14 @@ export function ProcessingJobsPage() {
                     <Button component={Link} to={`/processing/${job.id}`} size="small" variant="outlined">
                       Review
                     </Button>
-                    <Button size="small" color="error" onClick={() => removeJob(job.id)}>
-                      Delete
+                    <Button size="small" onClick={() => setPending({ kind: "remove", job })}>
+                      Remove from queue
                     </Button>
+                    {job.documentExists ? (
+                      <Button size="small" color="error" onClick={() => setPending({ kind: "delete", job })}>
+                        Delete document
+                      </Button>
+                    ) : null}
                   </Stack>
                 }
               >
@@ -131,6 +187,18 @@ export function ProcessingJobsPage() {
           </List>
         )}
       </Stack>
+      <ConfirmDialog
+        open={dialog !== null}
+        title={visible?.title ?? ""}
+        body={visible?.body}
+        consequences={visible?.consequences}
+        confirmLabel={visible?.confirmLabel ?? ""}
+        onConfirm={async () => {
+          setError("");
+          await dialog?.run();
+        }}
+        onClose={() => setPending(null)}
+      />
     </AvvadoPage>
   );
 }

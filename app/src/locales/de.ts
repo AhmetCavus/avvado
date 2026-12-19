@@ -93,6 +93,11 @@ export const de: Copy = {
   workspace: {
     nav: { access: "Zugang", adminSite: "Admin-Bereich" },
     status: { waitingAi: "Wartet auf KI" },
+    documentGone: {
+      title: "Dokument nicht gefunden",
+      body: "Dieses Dokument gibt es nicht mehr. Vielleicht wurde es auf einem anderen Gerät oder im Admin-Bereich gelöscht.",
+      back: "Zu deinen Dokumenten"
+    },
     waitingAi:
       "Der Text wurde gelesen. Die KI-Analyse wartet, weil das heutige Limit erreicht ist, und geht nach Mitternacht von selbst weiter.",
     capabilities: {

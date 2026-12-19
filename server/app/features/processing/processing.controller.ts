@@ -27,6 +27,10 @@ export async function analysis(request: Request<{ id: string }>, response: Respo
   response.json(found(item.analysis, "document analysis"));
 }
 
+export async function runAgain(request: Request<{ id: string }>, response: Response) {
+  response.status(202).json(found(await processingService.runAgain(ownerOf(response), request.params.id), JOB));
+}
+
 export async function remove(request: Request<{ id: string }>, response: Response) {
   response.json(found(await processingService.remove(ownerOf(response), request.params.id), JOB));
 }

@@ -1,6 +1,6 @@
 FROM node:22-alpine
 WORKDIR /workspace
-RUN apk add --no-cache samba-common-tools
+RUN apk add --no-cache samba-client
 ARG NPM_REGISTRY=http://192.168.178.131:4873/
 RUN npm config set registry "$NPM_REGISTRY" && npm config set replace-registry-host always
 COPY package.json package-lock.json tsconfig.base.json ./

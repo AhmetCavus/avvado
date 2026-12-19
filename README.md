@@ -35,6 +35,18 @@ Every account starts with the role `user`. Root gives an account the role `admin
 [auth.yappai.de/administration](https://auth.yappai.de/administration) (root only, with a second factor, signed in
 within the last 15 minutes); the account then signs in again.
 
+In the processing queue, an operator can:
+- **Run again:** on a job's review page, read the document again. Text extraction and AI analysis run again under the
+  same job and count against the daily limit like a first run. AI to-dos are replaced; to-dos a person made stay.
+  It is refused while the document is being read, after it was deleted, or when its file is gone.
+- **Delete document:** after a confirmation, remove the document with its stored PDF, analysis, to-dos and jobs,
+  the same as deleting it on the main site. The file in a source folder or SMB share is never touched, and a
+  folder file is not read again unless it changes.
+- **Remove from queue / Clear completed:** remove only job records, after a confirmation. The documents stay.
+
+The main site loads its data again whenever it becomes visible, so a document deleted elsewhere disappears from an
+open PWA when the person returns to it.
+
 The admin site is its own workspace, `admin/`, with its own copy of the theme, shell, session and API client; it
 shares only `@avvado/shared` with the main site. Neither site may import the other, and the main site's built code
 must not contain an operator page: `npm test` checks both (`npm run check:sites`). Copy `admin/.env.example` to

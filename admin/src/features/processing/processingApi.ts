@@ -30,3 +30,17 @@ export function getProcessingJobAnalysis(id: string) {
 export function getDocumentAnalysis(id: string) {
   return requestJson<DocumentAnalysis>(`${clientRoutes.documentAnalyses}/${id}`);
 }
+
+/** Reads the job's document again under the same job; 409 when it is running, deleted or its file is gone. */
+export function runJobAgain(id: string) {
+  return requestJson<ProcessingJob>(`${baseRoute}/${id}/run-again`, {
+    method: "POST"
+  });
+}
+
+/** Deletes the document and everything avvado made from it, its jobs included. Source files stay. */
+export function deleteDocument(documentId: string) {
+  return requestJson<{ deleted: boolean }>(`${clientRoutes.documents}/${documentId}`, {
+    method: "DELETE"
+  });
+}

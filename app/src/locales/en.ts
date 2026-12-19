@@ -92,6 +92,11 @@ export const en = {
   workspace: {
     nav: { access: "Access", adminSite: "Admin site" },
     status: { waitingAi: "Waiting for AI" },
+    documentGone: {
+      title: "Document not found",
+      body: "This document no longer exists. It may have been deleted on another device or on the admin site.",
+      back: "To your documents"
+    },
     waitingAi:
       "The text was read. The AI analysis waits because today's limit is reached, and continues by itself after midnight.",
     capabilities: {
